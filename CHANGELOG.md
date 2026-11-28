@@ -19,8 +19,7 @@
 - Six tests pin the numbers those cases state.
 - `ridethrough/prc029.py` carries the three tables of NERC Reliability
   Standard PRC-029-2, voltage and frequency ride-through for inverter-based
-  resources, and fifteen values from its requirements, as data. Nothing
-  grades a generator yet.
+  resources, and fifteen values from its requirements, as data.
 - `validate/check_prc029.py` asserts every row and every constant against an
   extract of the standard in `validate/src_prc_029_2.txt`, and with `--pdf`
   checks the extract against a copy of the PDF. It runs in CI.
@@ -35,15 +34,38 @@
   phase angle and its jumps, frequency, rate of change of frequency and
   Real Power. It finds each stretch where voltage is outside the continuous
   operation region of a PRC-029-2 table, and puts several records on one
-  time axis by their start times. It adds no dependency. Nothing grades a
-  generator yet.
+  time axis by their start times. It adds no dependency.
 - `docs/RECORDINGS.md` sets out how each quantity is computed, the choices
   PRC-029-2 leaves to whoever does the measuring, and how far a one-cycle
   window can move a reading.
 - 122 tests check the reader and the arithmetic against known answers. A
   further 12 compare the COMTRADE reader with the independent `comtrade`
-  package, and run only where that package is installed. The README test
-  count now reads 386. No rule value and no grading behaviour changed.
+  package, and run only where that package is installed. No rule value and
+  no grading behaviour changed.
+- `ridethrough event` grades one recorded event at an inverter-based
+  resource against NERC PRC-029-2, clause by clause: R1 with its four
+  conditions, R2.1.1, R2.3.1, R2.4, R2.5 and R3. Each clause comes out met,
+  not met, cannot be judged or not tested. R2.1.2, R2.1.3 and R2.2 always
+  come out cannot be judged, with the phase current shown, because they
+  need settings a recorder file does not hold. R4 is not graded.
+- The report is written as text, as Markdown, or as one self-contained
+  HTML page laid out for a sheet of Letter paper. Nothing new is needed to
+  make it.
+- `ridethrough/event.py` holds the grading and
+  `ridethrough/event_report.py` the three forms of the report. Every limit
+  is a named value from `prc029.py`. The standard gives no number for how
+  close counts as Real Power restored, for how little current counts as
+  none, or for where a frequency excursion starts, so none of the three
+  has a default. All three are stated in the event file.
+- `docs/EVENTS.md` sets out the event file, how each clause is judged and
+  the 28 readings behind that.
+- `examples/recorded_events.py` builds two made-up events at a solar plant,
+  one that rides through and one that stops in the sag, and grades both.
+- `recording.py` gains `volts` and `amps`, which give the size of one unit
+  of a channel.
+- 145 tests check the grading, the report, the command and the example
+  against known answers. The README test count now reads 531. No ERCOT or
+  Energinet value changed, and nothing in the grading of loads changed.
 
 ## 0.6.1 (2026-11-27)
 

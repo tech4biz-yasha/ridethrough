@@ -698,6 +698,16 @@ def _scale(recording: Recording, channel: str, units: Mapping[str, float],
     return units[unit]
 
 
+def volts(recording: Recording, channel: str) -> float:
+    """How many volts one unit of this voltage channel is."""
+    return _scale(recording, channel, _VOLTS, "voltage")
+
+
+def amps(recording: Recording, channel: str) -> float:
+    """How many amps one unit of this current channel is."""
+    return _scale(recording, channel, _AMPS, "current")
+
+
 def voltage_per_unit(recording: Recording, *, channels: Sequence[str],
                      nominal_kv: float, basis: str,
                      at_frequency: float | None = None) -> tuple[Trace, Trace]:

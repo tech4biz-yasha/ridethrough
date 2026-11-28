@@ -3,6 +3,7 @@
     ridethrough grade run.json
     ridethrough simulate ups-battery --depth 0.65 --duration 0.4
     ridethrough sweep
+    ridethrough event event.json --html report.html
 
 `grade` is the default, so `ridethrough run.json` still works.
 
@@ -12,6 +13,10 @@ Exit codes, so this can sit in a pipeline:
     1  trips
     2  not required (the disturbance fell outside the envelope)
     3  error (the run tested nothing, or the input is malformed)
+
+`event` grades a generator's recorded event against NERC PRC-029-2 and
+uses three of them: 0 when no clause came out not met, 1 when at least one
+did, and 3 for an error.
 """
 
 from __future__ import annotations
@@ -25,6 +30,8 @@ from pathlib import Path
 from . import __version__
 from .archetypes import ARCHETYPES
 from .codes import CODES, ERCOT
+from .event import NOT_MET, grade_event, load_event
+from .event_report import as_html, as_markdown, as_text
 from .facility import (
     dominion_july_2024,
     rectangular_sag,
@@ -45,6 +52,7 @@ SUBCOMMANDS = {
     "run",
     "check",
     "reclosing",
+    "event",
 }
 
 # The sweep points are derived from whichever envelope is in play, not
@@ -438,6 +446,33 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_event(args) -> int:
+    """Grade one recorded generator event against NERC PRC-029-2."""
+    try:
+        quantities, facts = load_event(args.event)
+        report = grade_event(quantities, facts)
+    except (OSError, ValueError, KeyError, TypeError,
+            json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_CODES[ERROR]
+    for target, write in ((args.markdown, as_markdown), (args.html, as_html)):
+        if target is not None:
+            target.write_text(write(report), encoding="utf-8")
+    if args.json:
+        print(json.dumps({
+            "event": report.name,
+            "standard": report.standard,
+            "table": report.table,
+            "findings": [vars(found) for found in report.findings],
+            "conditions": [vars(one) for one in report.conditions],
+            "stated": dict(report.stated),
+            "measured": dict((*report.described, *report.measured)),
+        }, indent=2))
+    else:
+        print(as_text(report), end="")
+    return 1 if report.count(NOT_MET) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # Piping into head or less closes the pipe early. Restore the default
     # handler so that ends the process quietly instead of raising a
@@ -517,6 +552,19 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument("--out", type=Path)
     p_check.add_argument("--json", action="store_true")
     p_check.set_defaults(func=cmd_check)
+
+    p_event = subs.add_parser(
+        "event",
+        help="grade a generator's recorded event against NERC PRC-029-2",
+    )
+    p_event.add_argument("event", type=Path,
+                         help="the event description, in JSON")
+    p_event.add_argument("--markdown", type=Path, metavar="FILE",
+                         help="also write the report as Markdown")
+    p_event.add_argument("--html", type=Path, metavar="FILE",
+                         help="also write the report as one printable page")
+    p_event.add_argument("--json", action="store_true")
+    p_event.set_defaults(func=cmd_event)
 
     p_run = subs.add_parser(
         "run", help="every archetype against every code, in one command"

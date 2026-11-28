@@ -234,9 +234,25 @@ where voltage is outside the continuous operation region. How each one is
 computed, and how far a one-cycle window can move the answer, is in
 [docs/RECORDINGS.md](docs/RECORDINGS.md).
 
-This package does not grade a generator yet. The recorder reader has been
-checked on files written by this package and by an independent COMTRADE
-library. It has not yet been run on files from a plant's own recorders.
+`ridethrough event` grades one recorded event against the standard and
+writes a report: each clause, what the record shows, the rule and its
+page, and whether the clause was met, not met, cannot be judged from that
+record or was not tested by that event. The HTML form prints on one page
+for a typical event.
+
+```
+python examples/recorded_events.py some/dir
+ridethrough event some/dir/stops_in_the_sag.json --html report.html
+```
+
+The example is a made-up solar plant that stops exchanging current 80
+milliseconds into a sag it was required to ride through. What an event
+file states, how each clause is judged and the readings behind that are in
+[docs/EVENTS.md](docs/EVENTS.md).
+
+The reader and the grading have been tested on made-up events with known
+answers, and the reader against an independent COMTRADE library. Neither
+has yet been run on a record from a real plant.
 
 ## Checking the numbers against the rule
 
@@ -427,9 +443,9 @@ laboratory, and this project does not claim it.
 
 It does not issue compliance approval. It produces evidence.
 
-It does not grade inverter-based generators. The PRC-029-2 tables are carried
-as data, and recorder files can be read into the quantities the standard
-uses, but nothing compares the two yet.
+For an inverter-based generator it says what one record shows against each
+clause of PRC-029-2. It does not judge Reactive Power or current priority,
+find a root cause, or simulate anything.
 
 The archetypes are configurations, not sites. Nothing in this repository is a
 measurement of any real facility.
@@ -451,19 +467,24 @@ ridethrough/      the package
   envelope.py     envelopes, as band tables and as voltage-time curves
   prc029.py       NERC PRC-029-2 tables and constants, data only
   recording.py    recorder files in, RMS voltage, frequency and power out
+  event.py        one recorded generator event, graded against PRC-029-2
+  event_report.py the graded event as text, Markdown or one HTML page
   codes.py        grid codes: envelope plus obligations
   grade.py        the grader
   facility.py     the facility model
   archetypes.py   six configurations, with their provenance
   spec.py         build a facility from JSON
-  cli.py          check, run, sweep, simulate, repeated, reclosing, grade, codes
+  cli.py          check, run, sweep, simulate, repeated, reclosing, grade, codes,
+                  event
 validate/         the rule text, and scripts that check the package against it
 docs/METHOD.md    the method, statement by statement
 docs/PRC-029-2.md the PRC-029-2 tables, and how they are stored
 docs/RECORDINGS.md how recorder files are read, and the limits of the method
-tests/            386 tests
+docs/EVENTS.md    how a recorded event is graded, and the readings in it
+tests/            531 tests
 results/          one generated scorecard per code
-examples/         a facility description, two runs and two counting cases
+examples/         a facility description, two runs, two counting cases and
+                  two made-up recorded events
 action.yml        the GitHub Action
 ```
 

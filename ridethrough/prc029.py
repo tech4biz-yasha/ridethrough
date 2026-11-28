@@ -5,8 +5,8 @@ Ride-through Requirements for Inverter-Based Resources, adopted by the NERC
 Board of Trustees on 18 August 2026. Attachment 1 gives the two voltage
 tables and Attachment 2 the frequency table.
 
-This module is data only. Nothing in this package grades an inverter-based
-resource yet. `validate/check_prc029.py` asserts every row and every
+This module is data only. `event.py` grades a recorded event against it.
+`validate/check_prc029.py` asserts every row and every
 constant here against the text of the standard in
 `validate/src_prc_029_2.txt`.
 

@@ -9,6 +9,22 @@ These two are hand-written illustrations, not measurements. No facility was
 measured to produce them. Measured runs will live under `results/` once the
 facility model lands in 0.2.0.
 
+## Two made-up recorded events at a generator
+
+With the package installed:
+
+    python examples/recorded_events.py some/dir
+    ridethrough event some/dir/stops_in_the_sag.json --html report.html
+
+The script builds two events at a made-up 230 kV solar plant delivering
+100 MW, writes each as a COMTRADE file with a JSON description beside it,
+and grades both against NERC PRC-029-2. All three phases fall to 0.45 per
+unit for 0.20 seconds, which Table 2 of the standard asks the plant to ride
+through for 1.20 seconds. In the first event Real Power falls with the
+voltage and comes straight back. In the second the plant stops exchanging
+current 80 milliseconds into the sag and stays off. Nothing in either is a
+measurement. `docs/EVENTS.md` says how each clause is judged.
+
 ## The two counting cases
 
 With the package installed:

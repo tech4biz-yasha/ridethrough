@@ -7,6 +7,7 @@ none of those. It stores instantaneous samples of voltage and current.
 between.
 
 It stops there. Nothing on this page grades a generator against a rule.
+That is `ridethrough/event.py`, described in [EVENTS.md](EVENTS.md).
 
 ## What it reads
 
