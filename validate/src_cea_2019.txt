@@ -1,0 +1,43 @@
+# Extract from the Central Electricity Authority (Technical Standards for
+# Connectivity to the Grid) (Amendment) Regulations, 2019, as published in
+# the Gazette of India, Extraordinary, Part III, Section 4, No. 54, on
+# 8 February 2019. The text is the Authority's. It is listed under Notified
+# Regulations, Grid Connectivity, Connectivity to the Grid at
+# https://cea.nic.in/regulations-subcategory/245a2ab1-f389-4785-99a8-03032e94f25d?lang=en
+#
+# Read from the 9 page PDF downloaded from that page on 3 December 2026,
+# sha256 9db8a40e64c79ffa736fceebfa5fe8a628e8f68622b6cdc6f738afa97215df45
+#
+# Each "P" line below is a run of text from the PDF's text layer, taken
+# with `pdftotext -layout` and with whitespace collapsed. "P7:" means page 7
+# of the PDF, which is page 7 of the Gazette issue. Only the English text is
+# quoted, and only the sentences this package uses. Read the Gazette itself
+# for everything else.
+#
+# The curve in sub-clause (3) of clause B2 is a drawing with no text layer.
+# The two "F7:" lines give the labels printed on its axes, read by eye from
+# page 7. `--pdf` cannot check those two lines.
+#
+# `python validate/check_cea.py --pdf the-amendment.pdf` checks every "P"
+# line here against a copy of the PDF.
+P1: No. 54] NEW DELHI, FRIDAY, FEBRUARY 8, 2019/MAGHA 19, 1940
+P5: New Delhi, the 6th February, 2019.
+P5: No.12/X/STD(CONN)/GM/CEA/2018.
+P6: (2) These regulations shall come into force on the date of their publication in the Official Gazette.
+P6: connection for its new or expanded electrical plant to the Grid at voltage level 33 kV and above
+P6: plant is connected to the Grid at voltage level 33 kV and above
+P7: B. Connectivity standards applicable to the wind generating stations, generating stations using inverters, wind - solar photo voltaic hybrid systems and energy storage systems.
+P7: Provided that the energy storage systems shall comply, only with the requirements specified under clause B1 in addition to the general connectivity conditions specified under Part 1.
+P7: (2) The generating unit shall be capable of operating in the frequency range 47.5 to 52 Hz and be able to deliver rated output in the frequency range of 49.5 Hz to 50.5 Hz:
+P7: (3) The generating station connected to the grid, shall remain connected to the grid when voltage at the interconnection point on any or all phases dips up to the level depicted by the thick lines in the following curve, namely: —
+P7: VT : Actual Voltage; Vn: Nominal Voltage—
+F7: VT/Vn: 0.90 0.85 0.15
+F7: Time (mS): 0 300 3000 10000
+P7: active power be restored to at least 90% of the pre-fault level within 1 sec of restoration of voltage.
+P8: (7) The generating station connected to the grid, shall remain connected to the grid when voltage at the interconnection point, on any or all phases (symmetrical or asymmetrical overvoltage conditions) rises above the specified values given below for specified time —
+P8: Over voltage (pu) Minimum time to remain connected (Seconds)
+P8: 1.30 < V 0 Sec (Instantaneous trip)
+P8: 1.30 > V > 1.20 0.2 Sec
+P8: 1.20 > V >1.10 2 Sec
+P8: V ≤ 1.10 Continuous
+P8: The generating stations commissioned before the commencement of the Central Electricity Authority (Technical Standards for Connectivity to the Grid) (Amendment) Regulations, 2018 or commissioned within six months of such commencement shall comply with the provisions of these regulations as if they were not amended.

@@ -21,4 +21,5 @@ jobs:
       - run: python validate/check_tables.py
       - run: python validate/check_scalars.py
       - run: python validate/check_prc029.py
+      - run: python validate/check_cea.py
       - run: python -m pytest -q

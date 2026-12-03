@@ -254,6 +254,34 @@ The reader and the grading have been tested on made-up events with known
 answers, and the reader against an independent COMTRADE library. Neither
 has yet been run on a record from a real plant.
 
+## Wind and solar plants in India: the CEA regulations
+
+The Central Electricity Authority's connectivity regulations set out what a
+wind, solar or hybrid plant in India has to ride through. The values of
+clause B2, as amended in 2019, are carried in `ridethrough/cea.py` and
+checked against the text of the Gazette: the frequency range, the voltage
+dip curve, the active power to be restored after a dip and the over voltage
+table.
+
+An event file that says `"standard": "cea-2019"` is graded against them by
+the same `ridethrough event` command, and the HTML form is laid out for A4.
+
+```
+python examples/cea_recorded_event.py some/dir
+ridethrough event some/dir/restores_late.json --html report.html
+```
+
+The example is a made-up 220 kV solar plant that stays connected through a
+voltage dip and then takes 1.6 seconds to bring its Real Power back, where
+the regulations give 1 second. Clause B2 as amended applies to a station
+commissioned after 8 August 2019. For an older station, a storage plant or
+a plant below 33 kV the report says why nothing was graded. The values as
+printed, what an event file states and the 37 readings behind the grading
+are in [docs/CEA.md](docs/CEA.md).
+
+This grading has been tested on made-up events with known answers. It has
+not yet been run on a record from a real plant.
+
 ## Checking the numbers against the rule
 
 A claim that the values come from the rule is worth less than a script that
@@ -263,6 +291,7 @@ checks it, so both ship with the package.
 python validate/check_tables.py
 python validate/check_scalars.py
 python validate/check_prc029.py
+python validate/check_cea.py
 ```
 
 The first parses Table A out of the rule text in `validate/` and asserts
@@ -270,8 +299,10 @@ this package returns the stated minimum ride-through time at both edges of
 every band. The second asserts each ERCOT constant from Sections 2.15 and
 2.6.4 against a quoted sentence from the source, and confirms the superseded
 draft values are absent. The third checks the three PRC-029-2 tables and
-those fifteen values against an extract of that standard. All three run in
-CI.
+those fifteen values against an extract of that standard. The fourth checks
+the CEA over voltage table, the corners of the voltage dip curve and each
+CEA constant against an extract of the Gazette. That curve is a drawing, so
+the labels on its axes were read by eye. All four run in CI.
 The two definition thresholds from Nodal Protocols Section 2.1 and the
 Energinet values are not covered by these scripts. `validate/coverage.md`
 lists every clause of the two ERCOT sections and marks it graded or out of
@@ -447,6 +478,11 @@ For an inverter-based generator it says what one record shows against each
 clause of PRC-029-2. It does not judge Reactive Power or current priority,
 find a root cause, or simulate anything.
 
+For a wind, solar or hybrid plant in India it says what one record shows
+against four sub-clauses of CEA clause B2. It does not grade frequency
+response or reactive power, and it does not grade a station commissioned on
+or before 8 August 2019.
+
 The archetypes are configurations, not sites. Nothing in this repository is a
 measurement of any real facility.
 
@@ -469,6 +505,9 @@ ridethrough/      the package
   recording.py    recorder files in, RMS voltage, frequency and power out
   event.py        one recorded generator event, graded against PRC-029-2
   event_report.py the graded event as text, Markdown or one HTML page
+  cea.py          CEA clause B2 values for wind and inverter plants, data only
+  cea_event.py    one recorded event, graded against CEA clause B2
+  cea_report.py   that graded event as text, Markdown or one A4 HTML page
   codes.py        grid codes: envelope plus obligations
   grade.py        the grader
   facility.py     the facility model
@@ -481,10 +520,11 @@ docs/METHOD.md    the method, statement by statement
 docs/PRC-029-2.md the PRC-029-2 tables, and how they are stored
 docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
-tests/            531 tests
+docs/CEA.md       the CEA values, how an event is graded, and the readings
+tests/            850 tests
 results/          one generated scorecard per code
 examples/         a facility description, two runs, two counting cases and
-                  two made-up recorded events
+                  three made-up recorded events
 action.yml        the GitHub Action
 ```
 

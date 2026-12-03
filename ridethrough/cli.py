@@ -17,6 +17,10 @@ Exit codes, so this can sit in a pipeline:
 `event` grades a generator's recorded event against NERC PRC-029-2 and
 uses three of them: 0 when no clause came out not met, 1 when at least one
 did, and 3 for an error.
+
+An event file that says `"standard": "cea-2019"` is graded against the
+Indian CEA connectivity regulations instead. That adds 2, for a plant the
+2019 amendment does not cover or this version does not grade.
 """
 
 from __future__ import annotations
@@ -27,8 +31,9 @@ import signal
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, cea_report
 from .archetypes import ARCHETYPES
+from .cea_event import grade_cea_event, is_cea_event, load_cea_event
 from .codes import CODES, ERCOT
 from .event import NOT_MET, grade_event, load_event
 from .event_report import as_html, as_markdown, as_text
@@ -446,8 +451,51 @@ def cmd_run(args) -> int:
     return 0
 
 
+def _asks_for_cea(path: Path) -> bool:
+    """Whether an event file asks to be graded against the CEA regulations.
+    A file that cannot be read is left for the caller to report."""
+    try:
+        return is_cea_event(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return False
+
+
+def _cmd_cea_event(args) -> int:
+    """Grade one recorded generator event against the CEA regulations."""
+    try:
+        quantities, facts = load_cea_event(args.event)
+        report = grade_cea_event(quantities, facts)
+    except (OSError, ValueError, KeyError, TypeError,
+            json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_CODES[ERROR]
+    for target, write in ((args.markdown, cea_report.as_markdown),
+                          (args.html, cea_report.as_html)):
+        if target is not None:
+            target.write_text(write(report), encoding="utf-8")
+    if args.json:
+        print(json.dumps({
+            "event": report.name,
+            "standard": report.standard,
+            "plant": report.plant,
+            "graded": report.graded,
+            "why_not": report.why_not,
+            "findings": [vars(found) for found in report.findings],
+            "stated": dict(report.stated),
+            "measured": dict((*report.described, *report.measured)),
+        }, indent=2))
+    else:
+        print(cea_report.as_text(report), end="")
+    if not report.graded:
+        return EXIT_CODES[NOT_REQUIRED]
+    return 1 if report.count(NOT_MET) else 0
+
+
 def cmd_event(args) -> int:
-    """Grade one recorded generator event against NERC PRC-029-2."""
+    """Grade one recorded generator event against NERC PRC-029-2, or
+    against the CEA regulations when the event file asks for them."""
+    if _asks_for_cea(args.event):
+        return _cmd_cea_event(args)
     try:
         quantities, facts = load_event(args.event)
         report = grade_event(quantities, facts)
@@ -555,7 +603,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_event = subs.add_parser(
         "event",
-        help="grade a generator's recorded event against NERC PRC-029-2",
+        help="grade a generator's recorded event against NERC PRC-029-2, "
+             "or against the CEA regulations when the file asks for them",
     )
     p_event.add_argument("event", type=Path,
                          help="the event description, in JSON")

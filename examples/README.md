@@ -25,6 +25,25 @@ voltage and comes straight back. In the second the plant stops exchanging
 current 80 milliseconds into the sag and stays off. Nothing in either is a
 measurement. `docs/EVENTS.md` says how each clause is judged.
 
+## A made-up recorded event at a solar plant in India
+
+With the package installed:
+
+    python examples/cea_recorded_event.py some/dir
+    ridethrough event some/dir/restores_late.json --html report.html
+
+The script builds one event at a made-up 220 kV solar plant, commissioned
+in 2022 and delivering 100 MW, writes it as a COMTRADE file with a JSON
+description beside it, and grades it against clause B2 of the Central
+Electricity Authority's connectivity regulations as amended in 2019. All
+three phases fall to 0.40 per unit for 0.25 seconds, which the curve in
+B2(3) asks the plant to stay connected through, and it does. Its Real Power
+then comes back to 90% of the pre-fault level 1.6 seconds after the voltage
+is restored, where the proviso to B2(3) gives 1 second. The record runs
+for 11 seconds, long enough to take in the 10 seconds the curve covers from
+the start of the dip. Nothing in it is a measurement. `docs/CEA.md` says
+how each sub-clause is judged.
+
 ## The two counting cases
 
 With the package installed:

@@ -7,6 +7,7 @@ against itself. Run them from the repository root.
 python validate/check_tables.py    # every table row, parsed from the source
 python validate/check_scalars.py   # each 2.15 and 2.6.4 constant, against a quoted sentence
 python validate/check_prc029.py    # the PRC-029-2 tables and constants
+python validate/check_cea.py       # the CEA table, curve and constants
 ```
 
 `src_2_15.txt` and `src_2_6_4.txt` are the two sections of ERCOT Nodal
@@ -31,6 +32,18 @@ it. It then asserts each constant against a sentence in the extract. Run
 with `--pdf` and a copy of the standard, it also checks that every line of
 the extract is found on its stated page of the PDF. That form needs
 `pdftotext` from poppler.
+
+`src_cea_2019.txt` is an extract of the Central Electricity Authority
+(Technical Standards for Connectivity to the Grid) (Amendment) Regulations,
+2019, as published in the Gazette of India: the over voltage table and a
+selection of sentences, each with its page number, and the labels on the
+two axes of the voltage dip curve. `check_cea.py` parses the table and the
+labels out of it and asserts that `ridethrough/cea.py` holds the same rows
+and the same corners. It then asserts each constant against a sentence in
+the extract. Run with `--pdf` and a copy of that Gazette issue, it also
+checks that every quoted line is found on its stated page. The curve is a
+drawing with no text behind it, so its labels were read by eye and `--pdf`
+cannot check them.
 
 The point of keeping these in the repository is that anyone can rerun them.
 A claim that the numbers come from the rule is worth less than a script

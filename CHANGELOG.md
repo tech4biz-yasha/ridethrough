@@ -7,6 +7,42 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
+## Unreleased
+
+- `ridethrough/cea.py` carries the values of clause B2 of the Central
+  Electricity Authority (Technical Standards for Connectivity to the Grid)
+  Regulations, 2007, as amended in 2019, for wind, solar and hybrid plants
+  in India: the frequency range, the voltage dip curve, the active power to
+  be restored after a dip and the over voltage table, as data.
+- `validate/check_cea.py` asserts the table, the corners of the curve and
+  each constant against an extract of the Gazette in
+  `validate/src_cea_2019.txt`, and with `--pdf` checks the extract against
+  a copy of the PDF. It runs in CI. The curve is a drawing, so the labels
+  on its axes were read by eye.
+- `ridethrough event` grades an event file that says
+  `"standard": "cea-2019"` against four sub-clauses of B2: (2), (3), the
+  proviso to (3) and (7). Each comes out met, not met, cannot be judged or
+  not tested. A station commissioned on or before 8 August 2019, a storage
+  plant and a plant below 33 kV are not graded, and the report says why.
+  The command exits with 2 for such a plant.
+- The report is written as text, as Markdown, or as one self-contained
+  HTML page laid out for a sheet of A4.
+- `ridethrough/cea_event.py` holds the grading and
+  `ridethrough/cea_report.py` the three forms of the report. Every limit is
+  a named value from `cea.py`. The regulations give no number for how
+  little current counts as none or for restoration of voltage, and only an
+  upper limit for a frequency controller's dead band, so none of the three
+  has a default. All three are stated in the event file.
+- `docs/CEA.md` sets out the source, the values as printed, the event
+  file, how each sub-clause is judged and the 37 readings behind that.
+- `examples/cea_recorded_event.py` builds one made-up event at a 220 kV
+  solar plant that stays connected through a dip and restores its Real
+  Power late, and grades it.
+- 319 tests check the values, the grading, the report, the command and the
+  example against known answers, and the recorder file reader at 50 Hz.
+  The README test count now reads 850. No ERCOT, Energinet or PRC-029-2
+  value changed, and nothing in the existing grading changed.
+
 ## 0.7.0 (2026-12-03)
 
 NERC PRC-029-2 for inverter-based resources: the standard's tables as data,
