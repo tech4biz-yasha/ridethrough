@@ -7,7 +7,13 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
-## Unreleased
+## 0.7.0 (2026-12-03)
+
+NERC PRC-029-2 for inverter-based resources: the standard's tables as data,
+a reader for fault recorder files, and the grading of one recorded event
+clause by clause. Two counting cases for ERCOT Table A are added as
+examples. No ERCOT or Energinet value changed, and nothing in the grading
+of loads changed.
 
 - `examples/counting_cases.py` runs two voltage events against ERCOT
   Section 2.15(3), Table A, each counted two ways: one sag through two
