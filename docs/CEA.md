@@ -153,6 +153,10 @@ Sub-clause by sub-clause
           pu; a trip at once above 1.30 pu.
 ```
 
+After the four sub-clauses the report shows the plant's reactive power,
+set out below. This made-up plant holds its reactive power at zero
+throughout, so each of its rows reads about none.
+
 ## The event file
 
 A record cannot know what kind of plant it came from or when the plant was
@@ -169,8 +173,8 @@ commissioned. The event file states that, in JSON.
 | `record` | yes | `{"comtrade": "file.cfg"}`, or `{"csv": "file.csv", "time": "column", "nominal_frequency": 50, "units": {...}}` with optional `columns` and `time_scale`. Paths are taken from the folder the event file is in |
 | `voltages` | yes | The three phase-to-neutral voltage channels, in the order A, B, C |
 | `frequency_cycles` | yes | How many cycles a frequency measurement spans |
-| `currents` | no | The three line current channels, A, B, C. Without them nothing about a stop or about Real Power can be judged |
-| `current_sign` | no | -1 where the current transformers point away from the plant. Real Power has to come out positive when the plant delivers |
+| `currents` | no | The three line current channels, A, B, C. Without them nothing about a stop or about Real Power can be judged, and no reactive power is shown |
+| `current_sign` | no | -1 where the current transformers point away from the plant. Real Power has to come out positive when the plant delivers. Reactive power takes the same sign |
 | `at_frequency` | no | The frequency to fit at, for a record that sat away from 50 Hz throughout |
 | `no_current_below_percent` | no | The phase current, as a share of the current before the event, under which the plant counts as exchanging no current |
 | `voltage_restored_pu` | no | The lowest phase voltage at which the voltage counts as restored after a dip, above 0.15 and at most 1 |
@@ -210,6 +214,39 @@ In all four, a plant that stops while the regulations let it disconnect
 has not failed anything. A report lists each moment from which they did
 under "Free to disconnect", and the readings below say how long each
 lasts.
+
+## Reactive power, shown and not graded
+
+After the four sub-clauses the report shows the plant's reactive power
+before, during and after each dip and during each over voltage. It gives
+no outcome for it, and it changes neither the outcome line nor the exit
+code.
+
+The regulations give reactive power a priority and a direction, but no
+amount. The proviso to B2(3) (page 7) says that "during the voltage dip,
+the supply of reactive power has first priority". The clarification of
+6 January 2023 says that in HVRT mode the plant shall provide reactive
+power support by absorption, in proportion to the voltage rise at the
+interconnection point, with the amount set by the plant's HVRT "K"
+factor. Neither gives a number to measure against.
+
+Each row gives, for one stretch, the average positive sequence reactive
+power in MVAr, the average positive sequence reactive current in kA and
+the average positive sequence voltage in per unit, and says whether the
+plant was delivering or absorbing reactive power. A value that prints as
+0.0 MVAr is called about none. The rows for during and after also give
+the change from the before row of the same dip or over voltage.
+
+| Stretch | From | To |
+| --- | --- | --- |
+| Before a dip or an over voltage | One cycle after the end of the dip or over voltage before it, or the start of the record | One cycle before it starts |
+| During a dip or an over voltage | One cycle after it starts | One cycle before it ends |
+| After a dip | One cycle after it ends | 1 second after it ends, one cycle before the next dip or over voltage, or the end of the record, whichever comes first |
+
+A stretch has to last one cycle at least, so a dip or an over voltage
+under three cycles is too short to show. No K factor is shown, because
+that needs the plant's rated current, which the event file does not
+state. Without current channels the section says so and shows nothing.
 
 ## The readings
 
@@ -355,6 +392,22 @@ outcome would differ.
     disconnect until those 10 seconds ran out.
 37. The regulations are for a 50 Hz system. A record at any other nominal
     frequency is refused.
+38. Reactive power and reactive current are the positive sequence values,
+    from one-cycle fundamental phasors of the three voltages and the three
+    currents. Positive means the plant delivers reactive power to the
+    grid. For a balanced record this is the reactive power of the three
+    phases added up. For an unbalanced one it leaves out the negative
+    sequence.
+39. The clarification does not say when HVRT mode begins. It is read as an
+    over voltage above 1.10 per unit, where the over voltage table's time
+    limits begin (reading 24).
+40. The regulations name no time for reactive power after a dip. The
+    report shows 1 second, the time the proviso to B2(3) gives active
+    power to come back.
+41. Nothing in the reactive power section is graded. The regulations give
+    a priority and a direction, not an amount, and the amount a K factor
+    sets depends on settings and a rated current that a recorder file
+    does not hold.
 
 ## What this does not do
 
@@ -365,9 +418,9 @@ outcome would differ.
    rate of change of output in B2(4), or the provision in B2(5) to
    receive the load dispatch centre's signal for varying active and
    reactive power.
-3. It does not judge reactive power: not its priority during a dip in the
-   proviso to B2(3), not the power factor range in B2(1) as set by the
-   2013 amendment, and not the
+3. It does not judge reactive power. It shows it, but gives no outcome
+   for its priority during a dip in the proviso to B2(3), for the power
+   factor range in B2(1) as set by the 2013 amendment, or for the
    absorption during an over voltage in the clarification of 6 January
    2023. A recorder file does not hold the settings.
 4. It does not grade harmonics, direct current injection or flicker in

@@ -19,7 +19,8 @@ long, and this one does. Its Real Power then comes back to 90% of the
 pre-fault level 1.6 seconds after the voltage is restored, where the
 proviso to B2(3) gives 1 second. The record runs for 11 seconds, long
 enough to take in the 10 seconds the curve covers from the start of the
-dip.
+dip. The plant holds its reactive power at zero throughout, so the
+reactive power section of the report reads about none.
 """
 
 from __future__ import annotations

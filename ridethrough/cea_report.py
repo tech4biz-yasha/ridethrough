@@ -25,6 +25,8 @@ from .event_report import (
 NOT_GRADED = "Not graded"
 LEGEND = ("Cannot be judged means this record does not settle the sub-clause. "
           "Not tested means this event did not call on it.")
+REACTIVE = "Reactive power, shown and not graded"
+_COLUMNS = ("What", "When", "Measured", "Change from before")
 _A4 = _STYLE.replace("size: letter", "size: A4")
 
 
@@ -62,6 +64,15 @@ def as_text(report: CeaReport, width: int = 78) -> str:
             wrapped("Record:", found.measured)
             wrapped("Note:", found.note)
             wrapped("Rule:", found.rule)
+        out += ["", REACTIVE]
+        for what, when, value, change in report.reactive:
+            line = f"{what}, {when}: {value}" if when else f"{what}: {value}"
+            if change:
+                line += f". Change from before: {change}"
+            out.extend(textwrap.wrap(line + ".", width, initial_indent="  ",
+                                     subsequent_indent="    "))
+        out.extend(textwrap.wrap(report.reactive_note, width,
+                                 initial_indent="  ", subsequent_indent="  "))
     else:
         out += [""] + textwrap.wrap(report.why_not, width)
     pairs("Stated by whoever ran this", report.stated)
@@ -86,6 +97,10 @@ def as_markdown(report: CeaReport) -> str:
             ("Sub-clause", "Outcome", "What the record shows", "Note", "Rule"),
             [(f"{f.clause}: {f.title}", f.outcome, f.measured, f.note, f.rule)
              for f in report.findings])
+        out += ["", f"## {REACTIVE}", ""]
+        if report.reactive:
+            out += _table(_COLUMNS, report.reactive) + [""]
+        out += [report.reactive_note]
     else:
         out += [f"**Outcome: {NOT_GRADED.lower()}.** {report.why_not}"]
     out += ["", "## Stated by whoever ran this", ""]
@@ -125,7 +140,13 @@ def as_html(report: CeaReport) -> str:
             "<h2>Sub-clause by sub-clause</h2>",
             _html_table(("Sub-clause", "Outcome", "What the record shows"),
                         clauses, 1),
+            f"<h2>{escape(REACTIVE)}</h2>",
         ]
+        if report.reactive:
+            parts.append('<div class="small">' + _html_table(
+                _COLUMNS, [tuple(escape(x) for x in row)
+                           for row in report.reactive]) + "</div>")
+        parts.append(f'<p class="small">{escape(report.reactive_note)}</p>')
     else:
         parts += [
             f'<p class="tally"><b>Outcome: {NOT_GRADED.lower()}.</b> '

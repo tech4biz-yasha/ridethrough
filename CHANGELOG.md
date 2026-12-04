@@ -33,14 +33,20 @@
   little current counts as none or for restoration of voltage, and only an
   upper limit for a frequency controller's dead band, so none of the three
   has a default. All three are stated in the event file.
+- Each report also shows the plant's reactive power, as positive sequence
+  MVAr and kA, before, during and after each dip and during each over
+  voltage. It is shown and not graded: the proviso to B2(3) gives reactive
+  power first priority during a dip and the clarification of 6 January
+  2023 asks for absorption in HVRT mode, but neither gives an amount. It
+  changes no outcome and no exit code.
 - `docs/CEA.md` sets out the source, the values as printed, the event
-  file, how each sub-clause is judged and the 37 readings behind that.
+  file, how each sub-clause is judged and the 41 readings behind that.
 - `examples/cea_recorded_event.py` builds one made-up event at a 220 kV
   solar plant that stays connected through a dip and restores its Real
   Power late, and grades it.
-- 319 tests check the values, the grading, the report, the command and the
-  example against known answers, and the recorder file reader at 50 Hz.
-  The README test count now reads 850. No ERCOT, Energinet or PRC-029-2
+- 347 tests check the values, the grading, the reactive power, the report,
+  the command and the example against known answers, and the recorder file
+  reader at 50 Hz. The README test count now reads 878. No ERCOT, Energinet or PRC-029-2
   value changed, and nothing in the existing grading changed.
 
 ## 0.7.0 (2026-12-03)

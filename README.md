@@ -275,9 +275,12 @@ The example is a made-up 220 kV solar plant that stays connected through a
 voltage dip and then takes 1.6 seconds to bring its Real Power back, where
 the regulations give 1 second. Clause B2 as amended applies to a station
 commissioned after 8 August 2019. For an older station, a storage plant or
-a plant below 33 kV the report says why nothing was graded. The values as
-printed, what an event file states and the 37 readings behind the grading
-are in [docs/CEA.md](docs/CEA.md).
+a plant below 33 kV the report says why nothing was graded. Each report
+also shows the plant's reactive power before, during and after each dip and
+during each over voltage, without grading it, because the regulations give
+reactive power a priority but no amount. The values as printed, what an
+event file states and the 41 readings behind the grading are in
+[docs/CEA.md](docs/CEA.md).
 
 This grading has been tested on made-up events with known answers. It has
 not yet been run on a record from a real plant.
@@ -480,8 +483,8 @@ find a root cause, or simulate anything.
 
 For a wind, solar or hybrid plant in India it says what one record shows
 against four sub-clauses of CEA clause B2. It does not grade frequency
-response or reactive power, and it does not grade a station commissioned on
-or before 8 August 2019.
+response, it shows reactive power without grading it, and it does not grade
+a station commissioned on or before 8 August 2019.
 
 The archetypes are configurations, not sites. Nothing in this repository is a
 measurement of any real facility.
@@ -521,7 +524,7 @@ docs/PRC-029-2.md the PRC-029-2 tables, and how they are stored
 docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
 docs/CEA.md       the CEA values, how an event is graded, and the readings
-tests/            850 tests
+tests/            878 tests
 results/          one generated scorecard per code
 examples/         a facility description, two runs, two counting cases and
                   three made-up recorded events

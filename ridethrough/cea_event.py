@@ -19,13 +19,19 @@ compliance or simulates anything.
 Clause B2 as amended applies to a station commissioned after 8 August
 2019. For an older station, a storage plant or a plant below 33 kV the
 report says why nothing was graded and gives no outcome.
+
+The report also shows the plant's reactive power before, during and after
+each dip and during each over voltage. That part is shown and not graded,
+because the regulations give reactive power a priority and a direction but
+no amount to measure it against.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date
 from pathlib import Path
 
@@ -71,6 +77,62 @@ SWELL_ABOVE = next(row.high for row in CEA_HVRT_TABLE.rows
 # the 10% the regulations allow. Otherwise a later shortfall could be the
 # same wander, or noise, and not the plant.
 STEADY_SHARE = 0.5
+
+# How long after a dip ends its reactive power is shown: the same time the
+# proviso to B2(3) gives active power to come back.
+AFTER_DIP_SECONDS = CEA_POWER_RESTORED_SECONDS
+
+
+# ----------------------------------------------------------- reactive power
+
+@dataclass(frozen=True)
+class CeaQuantities(Quantities):
+    """The quantities `event.measure` gives, with reactive power added.
+
+    `reactive` is the positive sequence reactive power in megavars and
+    `reactive_current` the positive sequence reactive current in kiloamps,
+    both positive when the plant delivers reactive power to the grid.
+    """
+
+    reactive: Trace | None = None
+    reactive_current: Trace | None = None
+
+
+def reactive_power(recording: rec.Recording, *, voltages: Sequence[str],
+                   currents: Sequence[str], sign: float = 1.0,
+                   at_frequency: float | None = None) -> tuple[Trace, Trace]:
+    """Positive sequence reactive power (MVAr) and reactive current (kA).
+
+    `voltages` are the three phase-to-neutral voltage channels and
+    `currents` the three line currents, both in the order A, B, C. Each
+    channel is turned into one-cycle fundamental phasors, the three are
+    turned into the positive sequence, and the reactive power is three
+    times the imaginary part of the voltage times the conjugate of the
+    current. The reactive current is that power over three times the
+    positive sequence voltage. `sign` is -1 where the current transformers
+    point into the plant, as for Real Power.
+    """
+    if len(voltages) != 3 or len(currents) != 3:
+        raise ValueError("give the three voltage and the three current "
+                         "channels, A, B, C")
+
+    def sequence(names, scale):
+        sets = [rec.phasors(recording, name, at_frequency=at_frequency)
+                for name in names]
+        sets = [rec.Phasors(p.times, tuple(v * scale(recording, name)
+                                           for v in p.values),
+                            p.frequency, p.samples_per_cycle)
+                for p, name in zip(sets, names, strict=True)]
+        return rec.positive_sequence(*sets)
+
+    v1 = sequence(voltages, rec.volts)
+    i1 = sequence(currents, rec.amps)
+    megavars, kiloamps = [], []
+    for v, i in zip(v1.values, i1.values, strict=True):
+        part = (v * (sign * i).conjugate()).imag
+        megavars.append(3.0 * part / 1e6)
+        kiloamps.append(part / abs(v) / 1e3 if abs(v) > 0 else math.nan)
+    return Trace(list(v1.times), megavars), Trace(list(v1.times), kiloamps)
 
 
 # ------------------------------------------------------------------ inputs
@@ -137,6 +199,8 @@ class CeaReport:
     measured: tuple[tuple[str, str], ...]
     findings: tuple[Finding, ...]
     cautions: tuple[str, ...]
+    reactive: tuple[tuple[str, str, str, str], ...] = ()
+    reactive_note: str = ""
 
     def count(self, outcome: str) -> int:
         return sum(1 for f in self.findings if f.outcome == outcome)
@@ -958,6 +1022,111 @@ def _check(q: Quantities) -> None:
         raise ValueError("frequency_cycles says how the frequency was measured")
 
 
+# ---------------------------------------------------- reactive power shown
+
+REACTIVE_RULES = (
+    "The proviso to B2(3) gives the supply of reactive power first priority "
+    "during a dip, and the clarification of 6 January 2023 asks for "
+    "reactive power to be absorbed, in proportion to the voltage rise, in "
+    "HVRT mode. Neither gives an amount, so none of this is graded. No K "
+    "factor is shown, because that needs the plant's rated current, which "
+    "the event file does not state.")
+
+
+def _shown(value: float, places: int) -> float:
+    """The value as printed, with a minus zero made a plain zero."""
+    rounded = round(value, places)
+    return 0.0 if rounded == 0 else rounded
+
+
+def _reactive(q: Quantities, seen: _Seen) -> tuple[tuple, str]:
+    """Rows of reactive power for each dip and over voltage, and a note.
+
+    Each row is (what, when, measured, change from before). Every stretch
+    is averaged and has to last one cycle at least. Before a dip or an over
+    voltage means from the end of the one before it, or the start of the
+    record, to one cycle before it starts. During means from one cycle
+    after it starts to one cycle before it ends. After a dip means from one
+    cycle after it ends, for AFTER_DIP_SECONDS, stopping one cycle before
+    the next dip or over voltage or at the end of the record.
+    """
+    megavars = getattr(q, "reactive", None)
+    kiloamps = getattr(q, "reactive_current", None)
+    if megavars is None or kiloamps is None:
+        return (), ("Not shown: the record has no current channels, so it "
+                    "gives no reactive power.")
+    events = sorted([(s, e, "dip") for s, e in seen.dips]
+                    + [(s, e, "over voltage") for s, e in seen.swells])
+    if not events:
+        return (), ("Not shown: the record has no dip and no over voltage, "
+                    "so there is no reactive power response to show.")
+    cycle, first, last = seen.cycle, megavars.times[0], megavars.times[-1]
+
+    def stretch(a: float, b: float):
+        if b - a < cycle - 1e-9:
+            return None
+        volts = None if q.sequence is None else _mean_between(q.sequence, a, b)
+        return (a, b, _mean_between(megavars, a, b),
+                _mean_between(kiloamps, a, b), volts)
+
+    def measured(got) -> str:
+        _, _, mvar, ka, volts = got
+        mvar, ka = _shown(mvar, 1), _shown(ka, 3)
+        word = ("delivering" if mvar > 0 else "absorbing" if mvar < 0
+                else "about none")
+        at = "" if volts is None else f" at {volts:.3f} pu"
+        return f"{mvar:+.1f} MVAr, {ka:+.3f} kA{at}, {word}"
+
+    def change(got, base) -> str:
+        if base is None:
+            return "no stretch of one cycle before it to compare with"
+        words = (f"{_shown(got[2] - base[2], 1):+.1f} MVAr, "
+                 f"{_shown(got[3] - base[3], 3):+.3f} kA")
+        if got[4] is not None and base[4] is not None:
+            words += f", voltage {_shown(got[4] - base[4], 3):+.3f} pu"
+        return words
+
+    def when(got) -> str:
+        return f"{got[0]:.3f} to {got[1]:.3f} s"
+
+    rows = []
+    for start, end, kind in events:
+        name = f"the {kind} at {start:.3f} s"
+        since = max([first] + [e + cycle for s, e, _ in events
+                               if e <= start + 1e-12 and s < start])
+        base = stretch(since, start - cycle)
+        if base is not None:
+            rows.append((f"Before {name}", when(base), measured(base), ""))
+        during = stretch(start + cycle, end - cycle)
+        if during is None:
+            rows.append((f"During {name}", f"{start:.3f} to {end:.3f} s",
+                         "too short to show: under three cycles", ""))
+        else:
+            rows.append((f"During {name}", when(during), measured(during),
+                         change(during, base)))
+        if kind != "dip":
+            continue
+        if end >= last - 1e-12:
+            rows.append((f"After {name}", "", "the record ends during the dip",
+                         ""))
+            continue
+        later = [s for s, _, _ in events if s >= end - 1e-12]
+        stop = min([end + AFTER_DIP_SECONDS, last]
+                   + [s - cycle for s in later])
+        after = stretch(end + cycle, stop)
+        if after is None:
+            rows.append((f"After {name}", "",
+                         "under one cycle before the next dip or over "
+                         "voltage or the end of the record", ""))
+        else:
+            rows.append((f"After {name}", when(after), measured(after),
+                         change(after, base)))
+    note = ("Positive sequence values, each averaged over the stretch shown. "
+            "Positive means the plant delivers reactive power to the grid, "
+            f"negative that it absorbs it. {REACTIVE_RULES}")
+    return tuple(rows), note
+
+
 def grade_cea_event(q: Quantities, facts: CeaFacts) -> CeaReport:
     """Grade measured quantities against CEA clause B2 as amended in 2019."""
     _check(q)
@@ -993,6 +1162,7 @@ def grade_cea_event(q: Quantities, facts: CeaFacts) -> CeaReport:
     seen = _look(q, facts)
     findings = (_b22(q, seen), _b23(q, seen), _proviso(q, facts, seen),
                 _b27(q, seen))
+    reactive, reactive_note = _reactive(q, seen)
     measured = [("Lowest phase voltage", f"{q.low.minimum():.3f} pu"),
                 ("Highest phase voltage", f"{q.high.maximum():.3f} pu"),
                 ("Voltage dips", _listed(seen.dips) or "none"),
@@ -1030,7 +1200,8 @@ def grade_cea_event(q: Quantities, facts: CeaFacts) -> CeaReport:
     return CeaReport(
         name=facts.name, standard=SOURCE, plant=plant, graded=True, why_not="",
         described=q.described, stated=tuple(stated), measured=tuple(measured),
-        findings=findings, cautions=cautions)
+        findings=findings, cautions=cautions, reactive=reactive,
+        reactive_note=reactive_note)
 
 
 # ---------------------------------------------------------------- event files
@@ -1094,6 +1265,15 @@ def load_cea_event(path) -> tuple[Quantities, CeaFacts]:
         currents=raw.get("currents"),
         current_sign=float(raw.get("current_sign", 1.0)),
         at_frequency=raw.get("at_frequency"))
+    reactive = current = None
+    if raw.get("currents"):
+        reactive, current = reactive_power(
+            recording, voltages=raw["voltages"], currents=raw["currents"],
+            sign=float(raw.get("current_sign", 1.0)),
+            at_frequency=raw.get("at_frequency"))
+    quantities = CeaQuantities(
+        **{f.name: getattr(quantities, f.name) for f in fields(quantities)},
+        reactive=reactive, reactive_current=current)
     restored = raw.get("voltage_restored_pu")
     below = raw.get("no_current_below_percent")
     facts = CeaFacts(
@@ -1107,6 +1287,6 @@ def load_cea_event(path) -> tuple[Quantities, CeaFacts]:
 
 
 __all__ = [
-    "STANDARD", "CeaFacts", "CeaReport", "grade_cea_event", "is_cea_event",
-    "load_cea_event", "why_not_graded",
+    "STANDARD", "CeaFacts", "CeaQuantities", "CeaReport", "grade_cea_event",
+    "is_cea_event", "load_cea_event", "reactive_power", "why_not_graded",
 ]
