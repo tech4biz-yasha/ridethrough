@@ -248,7 +248,7 @@ def test_the_docs_list_every_key_of_an_event_file_and_no_other():
 def test_the_docs_number_the_readings_without_a_gap():
     section = PAGE.split("## The readings")[1].split("## What this does not do")[0]
     numbers = [int(n) for n in re.findall(r"^(\d+)\. ", section, flags=re.M)]
-    assert numbers == list(range(1, 29))
+    assert numbers == list(range(1, 30))
 
 
 def test_the_docs_number_what_the_tool_does_not_do_without_a_gap():

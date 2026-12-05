@@ -142,7 +142,7 @@ breakers or inverters. It sees voltage and current. So this tool reads
 
 | Clause | What is measured | How the outcome is reached |
 | --- | --- | --- |
-| R1 | Time in each row of Table 1 or 2, the number of deviations, Real Power before and at the end, and the moment current stopped | Met if the plant kept operating. Not met if it did not while ride-through was still required. Met if it stopped after the requirement had ended. Cannot be judged if the two moments are too close to order, if the record ends too soon, if something the standard allows for may explain the shortfall, or if a condition below is claimed |
+| R1 | Time in each row of Table 1 or 2, the number of deviations, Real Power before and at the end, and the moment current stopped | Met if the plant kept operating. Not met if it stopped while ride-through was required. Met if it stopped while ride-through was not required, as reading 19 sets out. Cannot be judged if the two moments are too close to order, if the record ends too soon, if something the standard allows for may explain the shortfall, or if a condition below is claimed |
 | R2.1.1 | The lowest Real Power while voltage is normal, after the time allowed to restore it | Met if it stays at its level. Not met if it falls short. Cannot be judged if something the standard allows for may explain the shortfall |
 | R2.1.2, R2.1.3, R2.2 | Phase current while voltage is in the mandatory operation region | Always cannot be judged. These need the plant's Reactive Power limit, controller settings and current capability |
 | R2.3.1 | The time from voltage coming back to current restarting, after current blocking in the permissive operation region | Met within 5 cycles, not met beyond. Cannot be judged if current had already stopped before the voltage deviation started |
@@ -195,7 +195,8 @@ reader who disagrees can see exactly where.
    deviation that way. A deviation belongs to a 10 second period if it
    starts in it. Item 9 allows a trip for "more than four deviations", so
    the requirement ends when a fifth starts within 10 seconds of the
-   first.
+   first, and stays ended only while five still start within the 10
+   seconds up to that moment.
 6. Item 6 says Tables 1 and 2 "are only applicable when the frequency is
    within the 'must Ride-through zone'" of Attachment 2. So frequency
    leaving that zone ends the voltage requirement too.
@@ -253,22 +254,39 @@ reader who disagrees can see exactly where.
 
 17. A plant has stopped when its highest phase current stays under the
     floor you state from some moment to the end of the record.
-18. The moment ride-through stops being required is uncertain by one
+18. When a row's time runs out, the moment it does is uncertain by one
     cycle, and so is the moment the plant stopped. A stop within two
-    cycles of the end of the requirement cannot be judged.
-19. Once a plant has stopped after it was allowed to, R2.1.1 and R2.5 are
+    cycles of that moment cannot be judged.
+19. A row of Table 1 or 2 frees the plant only at its own voltage. Item 7
+    says "At any given voltage value", and item 11 puts the continuous
+    operation region inside the must Ride-through zone. So a row frees the
+    plant only while voltage is in that row and the row's time over the 10
+    seconds being counted is past its allowance. Time in a row adds up
+    over more than one sag, as item 8 says, so a second sag in the same
+    row inside those 10 seconds can be free from its start. The row above
+    1.20 per unit carries no time, and frees the plant while voltage is in
+    it. The moments voltage enters and leaves a row are taken as measured
+    and the stop give or take one cycle, so a stop within one cycle of
+    either cannot be judged. A stop after the requirement has come back is
+    judged as if it had never ended. Item 9 counts deviations, not a
+    voltage value, so more than four deviations free the plant while five
+    still start within the 10 seconds up to that moment, whatever the
+    voltage then. Frequency leaving its own zone and volts per hertz past
+    the R1 allowance free the plant from that moment to the end of the
+    record.
+20. Once a plant has stopped after it was allowed to, R2.1.1 and R2.5 are
     not tested. Nothing is asked of Real Power from a plant that was free
     to trip.
-20. If Real Power comes back short while current keeps flowing, and the
+21. If Real Power comes back short while current keeps flowing, and the
     requirement had ended at some point, R1 cannot be judged. The record
     does not show one moment at which part of the plant stopped.
-21. A stop that began before the event is not judged. R2.3.1 leaves out
+22. A stop that began before the event is not judged. R2.3.1 leaves out
     current that was already under the floor more than one cycle before
     the voltage deviation started. R3 leaves out a stop that came before
     frequency left its continuous range by more than the frequency
     measuring window and one cycle. Both come out as cannot be judged.
     What stopped the plant is not in the record.
-22. A condition claimed under R1 reaches R2.1.1, R2.3.1 and R2.5, as set
+23. A condition claimed under R1 reaches R2.1.1, R2.3.1 and R2.5, as set
     out under the table of conditions. A plant that was free to
     disconnect is not asked to hold or restore Real Power, or to restart.
     R2 and R3 each carry the words "unless a documented hardware
@@ -277,25 +295,25 @@ reader who disagrees can see exactly where.
 
 **The other clauses**
 
-23. R2.3.1 times the restart from the first sample where the lowest phase
+24. R2.3.1 times the restart from the first sample where the lowest phase
     has left the permissive operation region and the positive sequence
     voltage is in a mandatory or continuous operation region.
-24. R2.4 is checked from the first recovery to the end of the record. It
+25. R2.4 is checked from the first recovery to the end of the record. It
     can come out met or cannot be judged, never not met, since "shall not
     itself, cause" is about cause.
-25. Volts per hertz is the highest phase voltage in per unit over
+26. Volts per hertz is the highest phase voltage in per unit over
     frequency in per unit. The words "for longer than" are read as one
     unbroken stretch.
-26. The phase angle condition changes an outcome only when you claim it.
+27. The phase angle condition changes an outcome only when you claim it.
     R1 gives it to a change "initiated by a non-fault switching event",
     and a record shows the size of a change, not what started it. M1 asks
     the owner for "documentation from their Transmission Planner,
     Reliability Coordinator, Planning Coordinator, or Transmission Operator
     that a non-fault initiated switching event occurred".
-27. For R3, a frequency excursion is a stretch where frequency is outside
+28. For R3, a frequency excursion is a stretch where frequency is outside
     the range Table 3 allows continuously, 58.8 to 61.2 Hz. R3 is not
     tested on a record without one.
-28. R3 is not pinned on a plant that stopped in a record that also holds a
+29. R3 is not pinned on a plant that stopped in a record that also holds a
     voltage deviation. Which of the two it stopped for is not in the
     record.
 

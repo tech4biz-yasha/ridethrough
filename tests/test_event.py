@@ -168,6 +168,67 @@ def test_any_time_above_1_20_ends_the_requirement_at_once():
     assert row.measured == pytest.approx(0.01)
 
 
+def test_the_stretches_with_enough_time_in_a_window():
+    # 1 to 5 s in a 10 s window: the time reaches 3 s at 4 s, holds 4 s
+    # from 5 s to 11 s, and falls back under 3 s after 12 s.
+    assert ev._reached([(1.0, 5.0)], 10.0, 3.0) == ((4.0, 12.0),)
+    assert ev._reached([(1.0, 5.0)], 10.0, 4.0) == ((5.0, 11.0),)
+    assert ev._reached([(1.0, 5.0)], 10.0, 4.5) == ()
+    assert ev._reached([(1.0, 5.0)], math.inf, 3.0) == ((4.0, math.inf),)
+    assert ev._reached([(1.0, 3.0), (13.0, 15.0)], 10.0, 1.5) == (
+        (2.5, 11.5), (14.5, 23.5))
+    assert ev._reached([], 10.0, 1.0) == ()
+
+
+def test_parts_of_stretches_inside_spans():
+    assert ev._within([(4.0, 12.0)], [(1.0, 5.0)]) == ((4.0, 5.0),)
+    assert ev._within([(2.5, 11.5), (14.5, 23.5)], [(1.0, 3.0), (13.0, 15.0)]) == (
+        (2.5, 3.0), (14.5, 15.0))
+    assert ev._within([(4.0, 12.0)], [(5.0, 6.0), (12.0, 13.0)]) == ((5.0, 6.0),)
+    # Touching at one moment is not a stretch.
+    assert ev._within([(4.0, 12.0)], [(1.0, 4.0), (12.0, 13.0)]) == ()
+    assert ev._within([(4.0, math.inf)], [(1.0, 5.0), (7.0, 8.0)]) == (
+        (4.0, 5.0), (7.0, 8.0))
+
+
+def test_stretches_are_joined_where_they_overlap_or_touch():
+    assert ev._merged([(5.0, 6.0), (1.0, 2.0), (2.0, 3.0), (2.5, 4.0)]) == (
+        (1.0, 4.0), (5.0, 6.0))
+    assert ev._merged([(1.0, math.inf), (3.0, 4.0)]) == ((1.0, math.inf),)
+    assert ev._merged([]) == ()
+
+
+def test_a_row_frees_the_plant_only_while_voltage_is_in_it():
+    # Item 7: "At any given voltage value". The 0.60 pu sag runs out of its
+    # 3.00 s at 4.0 s and ends at 5.0 s, so the row frees the plant from
+    # 4.0 s, give or take a cycle, until voltage leaves the row at 5.0 s.
+    row = rows(held(LONG, 20.0))["< 0.70"]
+    assert len(row.released) == len(row.surely_released) == 1
+    assert row.released[0] == pytest.approx((4.0 - CYCLE, 5.0))
+    assert row.surely_released[0] == pytest.approx((4.0 + CYCLE, 5.0))
+    assert row.released[0][0] == pytest.approx(row.early)
+    assert row.surely_released[0][0] == pytest.approx(row.late)
+    assert rows(held(LONG, 20.0))["< 0.90"].released == ()
+
+
+def test_a_second_sag_in_the_same_row_inside_ten_seconds_is_free_at_once():
+    # 0.60 pu for 3.5 s, then again 4 s later. Item 8 adds the two up, so
+    # the second sag starts with the row already past its 3.00 s.
+    twice = [(0.0, 1.0), (1.0, 0.6), (4.5, 1.0), (8.5, 0.6), (9.5, 1.0)]
+    row = rows(held(twice, 20.0))["< 0.70"]
+    assert len(row.surely_released) == 2
+    assert row.surely_released[0] == pytest.approx((4.0 + CYCLE, 4.5))
+    assert row.surely_released[1] == pytest.approx((8.5, 9.5))
+
+
+def test_time_above_1_20_frees_the_plant_only_while_it_lasts():
+    high = held([(0.0, 1.0), (2.0, 1.25), (2.05, 1.0)], 20.0)
+    row = rows(held([(0.0, 1.0)], 20.0), high)["> 1.20"]
+    assert row.released == row.surely_released
+    assert len(row.released) == 1
+    assert row.released[0] == pytest.approx((2.0, 2.05))
+
+
 def test_a_time_within_one_cycle_of_its_allowance_is_close():
     nearly = rows(held([(0.0, 1.0), (1.0, 0.4), (2.195, 1.0)], 4.0))["< 0.50"]
     assert nearly.measured == pytest.approx(1.195)
@@ -502,6 +563,86 @@ def test_a_partial_loss_after_the_requirement_ends_cannot_be_judged():
     r1 = report.finding("R1")
     assert r1.outcome == CANNOT_JUDGE
     assert "does not show one moment" in r1.note
+
+
+def stopping(voltage, stop, end=20.0):
+    """Full power until `stop`, then no current to the end of the record."""
+    return graded(voltage=voltage, end=end,
+                  power=[(0.0, 100.0), (stop, 0.0)],
+                  current=[(0.0, 0.25), (stop, 0.0)])
+
+
+def test_a_stop_in_a_later_sag_is_not_excused_by_an_earlier_one():
+    # The 4 s sag frees the plant from 4.0 s until voltage leaves the row
+    # at 5.0 s. The plant rides through it, then stops in a small sag at
+    # 30 s that it had to ride through.
+    later = LONG + [(30.0, 0.85), (30.5, 1.0)]
+    report = stopping(later, 30.1, end=40.0)
+    r1 = report.finding("R1")
+    assert r1.outcome == NOT_MET
+    assert "stopped exchanging current at 30.100 s" in r1.note
+    assert "required again from 5.000 s" in r1.note
+    assert report.finding("R2.1.1").outcome == NOT_MET
+    assert report.finding("R2.5").outcome == NOT_MET
+    # The same small sag and stop with no earlier sag.
+    alone = stopping([(0.0, 1.0), (30.0, 0.85), (30.5, 1.0)], 30.1, end=40.0)
+    assert alone.finding("R1").outcome == NOT_MET
+    assert "whole record" in alone.finding("R1").note
+
+
+@pytest.mark.parametrize("stop", [8.0, 15.0])
+def test_a_stop_once_voltage_is_back_to_normal_is_not_met(stop):
+    # Item 11 puts the continuous operation region in the must Ride-through
+    # zone, and item 7 frees a plant only at the voltage that ran out of
+    # time. Back at 1.0 pu, the plant has to stay, inside the 10 seconds or
+    # after them.
+    r1 = stopping(LONG, stop).finding("R1")
+    assert r1.outcome == NOT_MET
+    assert f"stopped being required at {4.0 - CYCLE:.3f} s" in r1.note
+    assert "required again from 5.000 s" in r1.note
+
+
+def test_a_stop_as_voltage_leaves_the_row_carries_one_cycle():
+    # Free for certain from 4.017 s until voltage leaves the row at 5.0 s.
+    # The stop is read give or take a cycle.
+    assert stopping(LONG, 4.98).finding("R1").outcome == MET
+    assert stopping(LONG, 4.98).finding("R2.5").outcome == NOT_TESTED
+    for stop in (4.985, 5.0, 5.015):
+        r1 = stopping(LONG, stop).finding("R1")
+        assert r1.outcome == CANNOT_JUDGE
+        assert "required again to put the two in order" in r1.note
+    assert stopping(LONG, 5.02).finding("R1").outcome == NOT_MET
+
+
+def test_a_second_sag_in_the_same_row_frees_the_plant_from_its_start():
+    twice = [(0.0, 1.0), (1.0, 0.6), (4.5, 1.0), (8.5, 0.6), (9.5, 1.0)]
+    assert stopping(twice, 8.55).finding("R1").outcome == MET
+    # Between the two sags voltage is back to normal.
+    assert stopping(twice, 6.0).finding("R1").outcome == NOT_MET
+
+
+def test_five_deviations_free_the_plant_until_the_first_leaves_the_window():
+    # Item 9 counts deviations, not a voltage value, so the plant is free
+    # while five still start within the 10 seconds up to that moment.
+    dips = [(0.0, 1.0)]
+    for k in range(5):
+        dips += [(1.0 + k, 0.8), (1.1 + k, 1.0)]
+    assert stopping(dips, 6.0).finding("R1").outcome == MET
+    # The first started at 1.0 s, so from 11.0 s only four are in any 10
+    # seconds ending then.
+    assert stopping(dips, 11.0).finding("R1").outcome == CANNOT_JUDGE
+    late = stopping(dips, 12.0).finding("R1")
+    assert late.outcome == NOT_MET
+    assert "required again from 11.000 s" in late.note
+
+
+def test_a_swell_above_1_20_frees_the_plant_only_while_it_lasts():
+    swell = [(0.0, 1.0), (2.0, 1.25), (2.05, 1.0)]
+    assert stopping(swell, 2.025).finding("R1").outcome == MET
+    assert stopping(swell, 2.045).finding("R1").outcome == CANNOT_JUDGE
+    after = stopping(swell, 2.5).finding("R1")
+    assert after.outcome == NOT_MET
+    assert "required again from 2.050 s" in after.note
 
 
 def test_more_than_four_deviations_in_ten_seconds_ends_the_requirement():

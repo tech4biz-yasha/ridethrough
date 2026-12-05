@@ -187,6 +187,14 @@ class Limit:
     by the margin, and `late` is the first moment it certainly had. `side`
     is "high" for a row above the one printed "Continuous" and "low" for a
     row below it.
+
+    `released` holds each stretch over which voltage is in the row and the
+    row's allowance could have run out, and `surely_released` each stretch
+    over which voltage is in the row and the allowance certainly had.
+    Attachment 1, item 7 frees a plant only "at that voltage", so each
+    stretch ends where voltage leaves the row or the time counted in the
+    window falls back under the allowance. `early` and `late` are where the
+    first of each begins.
     """
 
     row: str
@@ -198,6 +206,8 @@ class Limit:
     window: float
     early: float | None
     late: float | None
+    released: tuple[tuple[float, float], ...] = ()
+    surely_released: tuple[tuple[float, float], ...] = ()
 
     @property
     def state(self) -> str:
@@ -293,6 +303,54 @@ def _when_reached(spans, window: float, amount: float) -> float | None:
     return None
 
 
+def _reached(spans, window: float, amount: float) -> tuple[tuple[float, float], ...]:
+    """Each stretch over which the time in a window is `amount` or more.
+
+    The time in a window changes in straight lines between the corners, so
+    each stretch starts and ends where a line crosses `amount`. A stretch
+    still open after the last corner ends at infinity.
+    """
+    if not spans:
+        return ()
+    corners = _corners(spans, window)
+    times = [_in_window(spans, window, corner) for corner in corners]
+    found, began = [], None
+    for c0, c1, v0, v1 in zip(corners, corners[1:], times, times[1:],
+                              strict=False):
+        if began is None and v0 < amount <= v1:
+            began = c0 + (amount - v0) / (v1 - v0) * (c1 - c0)
+        elif began is None and amount <= v0:
+            began = c0
+        if began is not None and v1 < amount:
+            found.append((began, c0 + (v0 - amount) / (v0 - v1) * (c1 - c0)))
+            began = None
+    if began is not None:
+        found.append((began, math.inf))
+    return tuple(found)
+
+
+def _within(stretches, spans) -> tuple[tuple[float, float], ...]:
+    """The parts of `stretches` that fall inside `spans`."""
+    found = []
+    for a, b in stretches:
+        for start, end in spans:
+            low, high = max(a, start), min(b, end)
+            if low < high:
+                found.append((low, high))
+    return tuple(sorted(found))
+
+
+def _merged(stretches) -> tuple[tuple[float, float], ...]:
+    """The same stretches sorted, with any that overlap or touch made one."""
+    merged: list[tuple[float, float]] = []
+    for start, end in sorted(stretches):
+        if merged and start <= merged[-1][1] + 1e-12:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return tuple(merged)
+
+
 def _mean_between(trace: Trace, start: float, end: float) -> float | None:
     values = [v for t, v in zip(trace.times, trace.values, strict=True)
               if start - 1e-12 <= t <= end + 1e-12 and v == v]
@@ -363,17 +421,20 @@ def row_limits(low: Trace, high: Trace, table: Table, *, window: float,
                 v <= row.high if row.inclusive_high else v < row.high))
         beyond = _total(past, math.inf)
         if row.minimum_time is NOT_REQUIRED:
+            # The plant is free for as long as voltage is in this row.
             first = spans[0][0] if spans else None
             found.append(Limit(row.printed, row.region, side,
                                _total(spans, math.inf), beyond, 0.0, 0.0,
-                               first, first))
+                               first, first, tuple(spans), tuple(spans)))
             continue
         allowed = row.minimum_time
         span = window if allowed <= window else math.inf
         found.append(Limit(
             row.printed, row.region, side, _most_in_window(spans, span), beyond,
             allowed, span, _when_reached(spans, span, allowed - margin),
-            _when_reached(spans, span, allowed + margin)))
+            _when_reached(spans, span, allowed + margin),
+            _within(_reached(spans, span, allowed - margin), spans),
+            _within(_reached(spans, span, allowed + margin), spans)))
     return tuple(found)
 
 
@@ -467,8 +528,11 @@ class _Seen:
     current_before: float | None
     stopped_at: float | None
     blocked: tuple[tuple[float, float], ...]
-    release_early: float | None = None
-    release_late: float | None = None
+    # Each stretch over which ride-through could have stopped being
+    # required, and each over which it certainly had. An end of infinity
+    # means the stretch lasts to the end of the record.
+    release_possible: tuple[tuple[float, float], ...] = ()
+    release_certain: tuple[tuple[float, float], ...] = ()
     release_through: tuple[str, ...] = ()
 
 
@@ -552,36 +616,46 @@ def _look(q: Quantities, facts: Facts) -> _Seen:
             if blocked and blocked[-1][1] >= end - 1e-9 and (
                     q.current_high.values[-1] < floor):
                 stopped_at = blocked[-1][0]
-    # When ride-through stopped being required, if it did: the first row of
-    # Table 1 or 2 to run out of time, more than four deviations in ten
-    # seconds, frequency leaving its own zone, or volts per hertz.
-    early = _first(row.early for row in voltage_rows)
-    late = _first(row.late for row in voltage_rows)
+    # When ride-through was not required, if ever: while voltage is in a
+    # row of Table 1 or 2 whose time inside the window being counted is
+    # past its allowance, or in the row that carries no time (items 7, 8
+    # and 11); while more than four deviations start inside one 10 second
+    # period (item 9); and from when frequency left its own zone or volts
+    # per hertz ran past the R1 allowance.
+    possible = [s for row in voltage_rows for s in row.released]
+    certain = [s for row in voltage_rows for s in row.surely_released]
     through = [f"row {row.row} pu" for row in voltage_rows
                if row.state != "inside"]
     starts = [start for start, _ in deviations]
-    for i in range(len(starts) - PRC029_MAX_DEVIATIONS):
-        one_more = starts[i + PRC029_MAX_DEVIATIONS]
-        if one_more - starts[i] <= PRC029_VOLTAGE_WINDOW_SECONDS:
-            early, late = _first([early, one_more]), _first([late, one_more])
-            through.append(f"more than {PRC029_MAX_DEVIATIONS} deviations in "
-                           f"{PRC029_VOLTAGE_WINDOW_SECONDS:g} seconds")
-            break
+    crowded = [(starts[i + PRC029_MAX_DEVIATIONS],
+                starts[i] + PRC029_VOLTAGE_WINDOW_SECONDS)
+               for i in range(len(starts) - PRC029_MAX_DEVIATIONS)
+               if starts[i + PRC029_MAX_DEVIATIONS] - starts[i]
+               <= PRC029_VOLTAGE_WINDOW_SECONDS]
+    if crowded:
+        possible += crowded
+        certain += crowded
+        through.append(f"more than {PRC029_MAX_DEVIATIONS} deviations in "
+                       f"{PRC029_VOLTAGE_WINDOW_SECONDS:g} seconds")
     away = [row for row in frequency_rows if row.state != "inside"]
     if away:
-        early = _first([early, *(row.early for row in away)])
-        late = _first([late, *(row.late for row in away)])
+        possible += [(row.early, math.inf) for row in away
+                     if row.early is not None]
+        certain += [(row.late, math.inf) for row in away
+                    if row.late is not None]
         through.append("frequency outside its must Ride-through zone "
                        "(Attachment 1, item 6)")
     if q.frequency is not None:
         ran_out = _volts_per_hertz(q)[2]
         if ran_out is not None:
-            early, late = _first([early, ran_out]), _first([late, ran_out])
+            possible.append((ran_out, math.inf))
+            certain.append((ran_out, math.inf))
             through.append("volts per hertz past the R1 allowance")
     return _Seen(cycle, end, deviations, still_outside, voltage_rows, frequency,
                  frequency_rows, excursions, rocof, rocof_when, rocof_over_at,
                  event_start, level, before, before_span, before_range, at_end,
-                 current_before, stopped_at, blocked, early, late, tuple(through))
+                 current_before, stopped_at, blocked, _merged(possible),
+                 _merged(certain), tuple(through))
 
 
 def _power_gap(q: Quantities, facts: Facts, seen: _Seen) -> str | None:
@@ -705,24 +779,49 @@ def _with_claims(found: Finding, q: Quantities, facts: Facts) -> Finding:
     return replace(found, outcome=CANNOT_JUDGE, note=note.strip())
 
 
-def _judge_stop(stopped_at: float | None, early: float | None,
-                late: float | None, margin: float) -> tuple[str, str]:
-    """A plant that did not keep operating, against when it was allowed to stop."""
-    if early is None:
+def _judge_stop(stopped_at: float | None,
+                possible: Sequence[tuple[float, float]],
+                certain: Sequence[tuple[float, float]],
+                margin: float) -> tuple[str, str]:
+    """A plant that did not keep operating, against when it was allowed to stop.
+
+    `possible` holds each stretch over which ride-through could have stopped
+    being required and `certain` each over which it certainly had, sorted.
+    The stop itself is read give or take `margin`. It is met only if the
+    whole of that lies inside a certain stretch, and not met only if none
+    of it touches a possible one.
+    """
+    if not possible:
         return NOT_MET, ("Ride-through was required for the whole record, and "
                          "the plant, or part of it, did not keep operating.")
     if stopped_at is None:
         return CANNOT_JUDGE, (
-            f"Ride-through stopped being required at about {early:.3f} s. The "
-            "record does not show one moment at which the plant stopped, so "
-            "the two cannot be put in order.")
-    if late is not None and stopped_at - margin > late:
-        return MET, (f"The plant stopped exchanging current at {stopped_at:.3f} s, "
-                     f"after ride-through stopped being required at {late:.3f} s.")
-    if stopped_at + margin < early:
+            f"Ride-through stopped being required at about {possible[0][0]:.3f} "
+            "s. The record does not show one moment at which the plant "
+            "stopped, so the two cannot be put in order.")
+    low, high = stopped_at - margin, stopped_at + margin
+    for start, end in certain:
+        if start < low and high < end:
+            return MET, (f"The plant stopped exchanging current at "
+                         f"{stopped_at:.3f} s, after ride-through stopped "
+                         f"being required at {start:.3f} s.")
+    if not any(start <= high and low <= end for start, end in possible):
+        over = [(start, end) for start, end in possible if end < low]
+        if not over:
+            return NOT_MET, (
+                f"The plant stopped exchanging current at {stopped_at:.3f} s, "
+                f"before ride-through stopped being required at "
+                f"{possible[0][0]:.3f} s.")
+        start, end = over[-1]
         return NOT_MET, (
-            f"The plant stopped exchanging current at {stopped_at:.3f} s, "
-            f"before ride-through stopped being required at {early:.3f} s.")
+            f"The plant stopped exchanging current at {stopped_at:.3f} s. "
+            f"Ride-through stopped being required at {start:.3f} s and was "
+            f"required again from {end:.3f} s, before the plant stopped.")
+    if any(start < low <= end < math.inf for start, end in possible):
+        return CANNOT_JUDGE, (
+            f"The plant stopped exchanging current at {stopped_at:.3f} s, too "
+            "close to the moment ride-through was required again to put the "
+            "two in order.")
     return CANNOT_JUDGE, (
         f"The plant stopped exchanging current at {stopped_at:.3f} s, too close "
         "to the moment ride-through stopped being required to put the two in "
@@ -831,11 +930,11 @@ def _released(q: Quantities, facts: Facts, seen: _Seen) -> tuple[str, str] | Non
 
     None means the clause is judged in the ordinary way.
     """
-    if seen.release_early is None or _restored(seen.at_end, seen.level,
-                                               facts.power_tolerance):
+    if not seen.release_possible or _restored(seen.at_end, seen.level,
+                                              facts.power_tolerance):
         return None
-    outcome, words = _judge_stop(seen.stopped_at, seen.release_early,
-                                 seen.release_late, seen.cycle)
+    outcome, words = _judge_stop(seen.stopped_at, seen.release_possible,
+                                 seen.release_certain, seen.cycle)
     if outcome == NOT_MET:
         return None
     return (NOT_TESTED if outcome == MET else CANNOT_JUDGE,
@@ -873,8 +972,8 @@ def _r1(q: Quantities, facts: Facts, seen: _Seen) -> Finding:
         return Finding(clause, title, CANNOT_JUDGE, measured, rule,
                        "Real Power is not back yet, and the record ends before "
                        "the time R2.5 allows for it has passed.")
-    outcome, words = _judge_stop(seen.stopped_at, seen.release_early,
-                                 seen.release_late, seen.cycle)
+    outcome, words = _judge_stop(seen.stopped_at, seen.release_possible,
+                                 seen.release_certain, seen.cycle)
     if outcome == MET:
         return Finding(clause, title, MET, measured, rule,
                        words + _ended_by(seen))
@@ -1286,7 +1385,11 @@ def _r3(q: Quantities, facts: Facts, seen: _Seen) -> Finding:
         if seen.rocof_over_at is not None:
             early = _first([early, seen.rocof_over_at])
             late = _first([late, seen.rocof_over_at])
-        outcome, words = _judge_stop(seen.stopped_at, early, late, margin)
+        # R3 keeps its first reading: once frequency has left its zone, or
+        # its rate of change has gone past the limit, the plant may stop.
+        outcome, words = _judge_stop(
+            seen.stopped_at, () if early is None else ((early, math.inf),),
+            () if late is None else ((late, math.inf),), margin)
         return Finding(clause, title, outcome, measured, rule, words)
     gap = _power_gap(q, facts, seen)
     if gap:

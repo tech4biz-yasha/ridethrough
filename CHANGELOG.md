@@ -46,8 +46,24 @@
   Power late, and grades it.
 - 347 tests check the values, the grading, the reactive power, the report,
   the command and the example against known answers, and the recorder file
-  reader at 50 Hz. The README test count now reads 878. No ERCOT, Energinet or PRC-029-2
-  value changed, and nothing in the existing grading changed.
+  reader at 50 Hz. No ERCOT, Energinet or PRC-029-2 value changed. Apart
+  from the correction below, nothing in the existing grading changed.
+- Corrected in the PRC-029-2 event grading: in 0.7.0, once ride-through
+  had stopped being required anywhere in a record, it stayed that way to
+  the end. A plant that rode through a sag and stopped later, in a
+  separate sag or with voltage back to normal, was graded met on R1, and
+  R2.1.1 and R2.5 were not tested. Attachment 1, item 7 frees a plant
+  only "at that voltage", and item 11 puts the continuous operation region
+  inside the must Ride-through zone. So a row of Table 1 or 2 now frees
+  the plant only while voltage is in that row and the row's time over the
+  10 seconds being counted is past its allowance, and the row above 1.20
+  per unit only while voltage is in it. More than four deviations in 10
+  seconds free the plant while five still start within the 10 seconds up
+  to that moment. Frequency leaving its own zone and volts per hertz past
+  the R1 allowance still free the plant to the end of the record. This is
+  reading 19 in `docs/EVENTS.md`, which now has 29 readings, and readings
+  5 and 18 are reworded to match. The example's output is unchanged. 13
+  tests cover it. The README test count now reads 891.
 
 ## 0.7.0 (2026-12-03)
 
