@@ -6,8 +6,7 @@ authors:
   - family-names: Khandelwal
     given-names: Yasha
     email: yasha.khandelwal@tech4biz.io
-doi: "10.5281/zenodo.24780520"
 repository-code: "https://github.com/tech4biz-yasha/ridethrough"
 license: MIT
-version: 0.7.0
-date-released: "2026-12-03"
+version: 0.8.0
+date-released: "2026-12-06"

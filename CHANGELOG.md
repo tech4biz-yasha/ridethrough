@@ -7,7 +7,15 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
-## Unreleased
+## 0.8.0 (2026-12-06)
+
+India's CEA connectivity regulations, clause B2, for wind, solar and
+hybrid plants: the values as data, checked against an extract of the
+Gazette, and the grading of one recorded event against four sub-clauses,
+with the plant's reactive power shown and not graded. One correction to
+the PRC-029-2 event grading: a row of Table 1 or 2 now frees a plant only
+while voltage is in that row. No ERCOT, Energinet or PRC-029-2 value
+changed, and nothing in the grading of loads changed.
 
 - `ridethrough/cea.py` carries the values of clause B2 of the Central
   Electricity Authority (Technical Standards for Connectivity to the Grid)
