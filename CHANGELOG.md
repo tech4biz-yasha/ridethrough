@@ -64,6 +64,9 @@
   reading 19 in `docs/EVENTS.md`, which now has 29 readings, and readings
   5 and 18 are reworded to match. The example's output is unchanged. 13
   tests cover it. The README test count now reads 891.
+- CI also runs on Python 3.13. It now uses version 7 of `actions/checkout`
+  and `actions/setup-python`, which run on Node.js 24, as GitHub has
+  deprecated Node.js 20 for actions.
 
 ## 0.7.0 (2026-12-03)
 
