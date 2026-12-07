@@ -524,7 +524,7 @@ docs/PRC-029-2.md the PRC-029-2 tables, and how they are stored
 docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
 docs/CEA.md       the CEA values, how an event is graded, and the readings
-tests/            891 tests
+tests/            899 tests
 results/          one generated scorecard per code
 examples/         a facility description, two runs, two counting cases and
                   three made-up recorded events

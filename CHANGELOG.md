@@ -7,6 +7,23 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
+## Unreleased
+
+- Corrected in the PRC-029-2 event grading: in 0.8.0, once frequency had
+  left its zone, ride-through stayed not required to the end of the
+  record, for R1 and for R3. A plant that stopped after frequency was
+  back in range was graded met. Attachment 2, note 4 frees a plant only
+  "At any given frequency value", and note 5 adds Table 3 times up over
+  10 minutes. So frequency now frees the plant only while it is in a row
+  of Table 3 whose time over those 10 minutes is past its allowance, or in
+  a row printed "May trip", and Tables 1 and 2 apply again once it is
+  back, as item 6 of Attachment 1 says. Volts per hertz past the R1
+  allowance, and for R3 a rate of change past 5 Hz/second, still free the
+  plant to the end of the record. Readings 6, 18 and 19 and the R3 row in
+  `docs/EVENTS.md` are reworded to match. The examples' output is
+  unchanged. 8 tests cover it, two of them pinning what did not change.
+  The README test count now reads 899.
+
 ## 0.8.0 (2026-12-06)
 
 India's CEA connectivity regulations, clause B2, for wind, solar and

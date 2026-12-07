@@ -148,7 +148,7 @@ breakers or inverters. It sees voltage and current. So this tool reads
 | R2.3.1 | The time from voltage coming back to current restarting, after current blocking in the permissive operation region | Met within 5 cycles, not met beyond. Cannot be judged if current had already stopped before the voltage deviation started |
 | R2.4 | The highest voltage after recovery, and time in each high voltage row | Met if no high voltage row runs past its time. Otherwise cannot be judged, because the record cannot say who caused it |
 | R2.5 | The time from voltage returning to Real Power reaching its level | Met within 1.0 second, not met beyond, provided Real Power is still at its level when the second is up. Cannot be judged if something the standard allows for may explain the shortfall |
-| R3 | Frequency and its rate of change outside fault periods, whether current kept flowing, and Real Power at the end | Met if the plant kept exchanging current through a frequency excursion with Real Power at its level. Cannot be judged if Real Power is away from its level, which can be the frequency controller acting, or if the plant had stopped before the excursion began. Not met if the plant stopped while the excursion was inside the zone at 5 Hz/second or less |
+| R3 | Frequency and its rate of change outside fault periods, whether current kept flowing, and Real Power at the end | Met if the plant kept exchanging current through a frequency excursion with Real Power at its level. Cannot be judged if Real Power is away from its level, which can be the frequency controller acting, or if the plant had stopped before the excursion began. Not met if the plant stopped while the excursion was inside the zone at 5 Hz/second or less. Met if it stopped while frequency was outside the zone, or after the rate of change passed 5 Hz/second, as reading 19 sets out |
 | R4 | Nothing | Not graded. It is a document process |
 
 The four conditions in R1 that lift the requirement are reported in a
@@ -199,7 +199,8 @@ reader who disagrees can see exactly where.
    seconds up to that moment.
 6. Item 6 says Tables 1 and 2 "are only applicable when the frequency is
    within the 'must Ride-through zone'" of Attachment 2. So frequency
-   leaving that zone ends the voltage requirement too.
+   outside that zone ends the voltage requirement too, for as long as it
+   stays outside, as reading 19 sets out.
 
 **What is left out around a fault**
 
@@ -255,8 +256,11 @@ reader who disagrees can see exactly where.
 17. A plant has stopped when its highest phase current stays under the
     floor you state from some moment to the end of the record.
 18. When a row's time runs out, the moment it does is uncertain by one
-    cycle, and so is the moment the plant stopped. A stop within two
-    cycles of that moment cannot be judged.
+    cycle for a row of Table 1 or 2, and by the frequency measuring window
+    and one cycle for a row of Table 3. The moment the plant stopped is
+    uncertain by one cycle, and for R3 by the frequency measuring window
+    and one cycle. A stop closer to that moment than the two together
+    cannot be judged.
 19. A row of Table 1 or 2 frees the plant only at its own voltage. Item 7
     says "At any given voltage value", and item 11 puts the continuous
     operation region inside the must Ride-through zone. So a row frees the
@@ -271,9 +275,16 @@ reader who disagrees can see exactly where.
     judged as if it had never ended. Item 9 counts deviations, not a
     voltage value, so more than four deviations free the plant while five
     still start within the 10 seconds up to that moment, whatever the
-    voltage then. Frequency leaving its own zone and volts per hertz past
-    the R1 allowance free the plant from that moment to the end of the
-    record.
+    voltage then. Frequency frees the plant the way a row of Table 1 or 2
+    does, at its own value. Note 4 of Attachment 2 says "At any given
+    frequency value", and note 5 adds Table 3 times up over 10 minutes. So
+    frequency frees the plant only while it is in a row of Table 3 whose
+    time over the 10 minutes being counted is past its allowance, or in a
+    row printed "May trip", and the voltage requirement comes back with
+    it, as item 6 says. The moments frequency enters and leaves a row are
+    taken as measured. This applies to R3 as well. Volts per hertz past
+    the R1 allowance, and for R3 a rate of change past 5 Hz/second, still
+    free the plant from that moment to the end of the record.
 20. Once a plant has stopped after it was allowed to, R2.1.1 and R2.5 are
     not tested. Nothing is asked of Real Power from a plant that was free
     to trip.

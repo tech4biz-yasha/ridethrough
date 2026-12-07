@@ -694,6 +694,33 @@ def test_frequency_outside_its_zone_ends_the_voltage_requirement():
     assert "Attachment 1, item 6" in r1.note
 
 
+def test_frequency_back_in_its_zone_brings_back_the_voltage_requirement():
+    # Frequency sits under 57.0 Hz, where the plant may trip, from 3 to 5 s.
+    # Item 6 lifts Tables 1 and 2 only while it is there.
+    stopping = dict(voltage=[(0.0, 1.0), (1.0, 0.8), (1.2, 1.0)], end=8.0,
+                    frequency=[(0.0, 60.0), (3.0, 56.5), (5.0, 60.0)])
+    inside = graded(power=[(0.0, 100.0), (4.0, 0.0)],
+                    current=[(0.0, 0.25), (4.0, 0.0)], **stopping)
+    assert inside.finding("R1").outcome == MET
+    after = graded(power=[(0.0, 100.0), (7.0, 0.0)],
+                   current=[(0.0, 0.25), (7.0, 0.0)], **stopping)
+    r1 = after.finding("R1")
+    assert r1.outcome == NOT_MET
+    assert "required again from 5.000 s" in r1.note
+
+
+def test_volts_per_hertz_still_frees_the_plant_to_the_end_of_the_record():
+    # Volts per hertz runs past its allowance at 47 s and is back under 1.1
+    # at 52 s. A stop at 54 s is still taken as allowed.
+    report = graded(voltage=[(0.0, 1.0), (1.0, 0.8), (1.2, 1.0)],
+                    high=[(0.0, 1.0), (1.0, 0.8), (1.2, 1.0), (2.0, 1.08),
+                          (52.0, 1.0)],
+                    frequency=[(0.0, 60.0), (2.0, 58.5), (52.0, 60.0)],
+                    end=56.0, power=[(0.0, 100.0), (54.0, 0.0)],
+                    current=[(0.0, 0.25), (54.0, 0.0)])
+    assert report.finding("R1").outcome == MET
+
+
 def test_volts_per_hertz_past_its_allowance_ends_the_requirement():
     # 1.08 pu at 58.5 Hz is 1.108 volts per hertz, held for 50 s.
     slow = dict(voltage=[(0.0, 1.0), (1.0, 0.8), (1.2, 1.0)],
@@ -1107,6 +1134,90 @@ def test_frequency_leaving_its_zone_ends_the_r3_requirement():
     row = next(r for r in report.frequency_rows if r.row == "< 57.0")
     assert row.early == pytest.approx(4.0, abs=0.006)
     assert frequency_event(stop=3.0, points=deep).finding("R3").outcome == NOT_MET
+
+
+def test_a_frequency_row_frees_the_plant_only_while_frequency_is_in_it():
+    # 1 Hz/second down from 60 Hz passes 57.0 Hz at 4.0 s; back up at the
+    # same rate it leaves the row under 57.0 Hz at 7.0 s.
+    dip = [(0.0, 60.0), (1.0, 60.0), (5.0, 56.0), (6.0, 56.0), (10.0, 60.0),
+           (14.0, 60.0)]
+    inside = frequency_event(stop=6.5, points=dip, end=14.0).finding("R3")
+    assert inside.outcome == MET
+    for stop in (8.0, 12.0):
+        later = frequency_event(stop=stop, points=dip, end=14.0).finding("R3")
+        assert later.outcome == NOT_MET, stop
+        assert "required again from 7.000 s" in later.note
+    # Seven cycles either side of the moment it left the row.
+    near = frequency_event(stop=7.05, points=dip, end=14.0).finding("R3")
+    assert near.outcome == CANNOT_JUDGE
+
+
+def test_time_outside_the_continuous_range_adds_up_over_ten_minutes():
+    # Two stretches under 58.8 Hz, 100 s apart. The first holds about 199 s,
+    # so the 299 s run out about 100 s into the second (note 5).
+    twice = [(0.0, 60.0), (10.0, 60.0), (11.0, 58.5), (210.0, 58.5),
+             (211.0, 60.0), (310.0, 60.0), (311.0, 58.5), (500.0, 58.5),
+             (501.0, 60.0), (520.0, 60.0)]
+    report = frequency_event(stop=450.0, points=twice, end=520.0)
+    assert report.finding("R3").outcome == MET
+    row = next(r for r in report.frequency_rows if r.row == "< 58.8")
+    assert row.early == pytest.approx(410.4, abs=0.2)
+    assert row.released[0][1] == pytest.approx(500.2, abs=0.01)
+    short = frequency_event(stop=380.0, points=twice, end=520.0)
+    assert short.finding("R3").outcome == NOT_MET
+    back = frequency_event(stop=510.0, points=twice, end=520.0).finding("R3")
+    assert back.outcome == NOT_MET
+    assert "required again from 500.2" in back.note
+
+
+# 1.5 Hz/second down from 60 Hz at 10 s: the first sample under 58.8 Hz is
+# at 10.805 s, so the 299 s run out at 309.805 s, give or take the
+# frequency measuring window and one cycle, 309.688 to 309.922 s. At 330 s
+# frequency falls on into the row under 57.0 Hz, crossing it at 330.75 s.
+LONG_LOW = [(0.0, 60.0), (10.0, 60.0), (11.0, 58.5), (330.0, 58.5),
+            (331.0, 56.5), (360.0, 56.5)]
+
+
+def test_a_stop_as_a_frequency_row_runs_out_carries_the_measuring_window():
+    def r3(stop):
+        return frequency_event(stop=stop, points=LONG_LOW,
+                               end=360.0).finding("R3").outcome
+    assert r3(309.3) == NOT_MET
+    assert r3(309.85) == CANNOT_JUDGE
+    assert r3(310.2) == MET
+    # Straight from one row that frees the plant into the next.
+    assert r3(330.75) == MET
+
+
+def test_a_stop_as_frequency_frees_the_voltage_requirement_carries_a_cycle():
+    def r1(stop):
+        return graded(voltage=[(0.0, 1.0), (1.0, 0.8), (1.2, 1.0)], end=360.0,
+                      frequency=sloped(LONG_LOW, 360.0),
+                      power=[(0.0, 100.0), (stop, 0.0)],
+                      current=[(0.0, 0.25), (stop, 0.0)]).finding("R1").outcome
+    assert r1(309.4) == NOT_MET
+    assert r1(309.85) == CANNOT_JUDGE
+    assert r1(310.2) == MET
+
+
+def test_time_outside_the_range_more_than_ten_minutes_back_does_not_count():
+    # About 199 s under 58.8 Hz, then 500 s at 60 Hz, then 188 s under it
+    # again. No 10 minutes hold 299 s, so nothing frees the plant.
+    apart = [(0.0, 60.0), (10.0, 60.0), (11.0, 58.5), (210.0, 58.5),
+             (211.0, 60.0), (710.0, 60.0), (711.0, 58.5), (900.0, 58.5)]
+    report = frequency_event(stop=850.0, points=apart, end=900.0)
+    assert report.finding("R3").outcome == NOT_MET
+    row = next(r for r in report.frequency_rows if r.row == "< 58.8")
+    assert row.early is None
+
+
+def test_a_fast_rate_of_change_still_frees_the_plant_to_the_end_of_the_record():
+    # 6 Hz/second at 1 s, then back to 60 Hz slowly. A stop at 7 s, with
+    # frequency back in range, is still taken as allowed.
+    fast_and_back = [(0.0, 60.0), (1.0, 60.0), (1.25, 58.5), (3.0, 58.5),
+                     (5.0, 60.0), (9.0, 60.0)]
+    r3 = frequency_event(stop=7.0, points=fast_and_back).finding("R3")
+    assert r3.outcome == MET
 
 
 def test_r3_says_what_it_is_missing():

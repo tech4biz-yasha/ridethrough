@@ -620,8 +620,10 @@ def _look(q: Quantities, facts: Facts) -> _Seen:
     # row of Table 1 or 2 whose time inside the window being counted is
     # past its allowance, or in the row that carries no time (items 7, 8
     # and 11); while more than four deviations start inside one 10 second
-    # period (item 9); and from when frequency left its own zone or volts
-    # per hertz ran past the R1 allowance.
+    # period (item 9); while frequency is in a row of Table 3 whose time
+    # inside the 10 minutes being counted is past its allowance, or in a
+    # row that carries no time (Attachment 2, notes 4 and 5, and item 6);
+    # and from when volts per hertz ran past the R1 allowance.
     possible = [s for row in voltage_rows for s in row.released]
     certain = [s for row in voltage_rows for s in row.surely_released]
     through = [f"row {row.row} pu" for row in voltage_rows
@@ -637,12 +639,9 @@ def _look(q: Quantities, facts: Facts) -> _Seen:
         certain += crowded
         through.append(f"more than {PRC029_MAX_DEVIATIONS} deviations in "
                        f"{PRC029_VOLTAGE_WINDOW_SECONDS:g} seconds")
-    away = [row for row in frequency_rows if row.state != "inside"]
-    if away:
-        possible += [(row.early, math.inf) for row in away
-                     if row.early is not None]
-        certain += [(row.late, math.inf) for row in away
-                    if row.late is not None]
+    if any(row.state != "inside" for row in frequency_rows):
+        possible += [s for row in frequency_rows for s in row.released]
+        certain += [s for row in frequency_rows for s in row.surely_released]
         through.append("frequency outside its must Ride-through zone "
                        "(Attachment 1, item 6)")
     if q.frequency is not None:
@@ -1379,17 +1378,18 @@ def _r3(q: Quantities, facts: Facts, seen: _Seen) -> Finding:
                            f"continuous range at {began:.3f} s.{reading} "
                            "Whether it stopped for the frequency event is not "
                            "in the record.")
-        away = [row for row in seen.frequency_rows if row.state != "inside"]
-        early = _first(row.early for row in away)
-        late = _first(row.late for row in away)
+        # Frequency frees the plant only while it is in a row of Table 3
+        # whose time has run out, or in a row that carries no time
+        # (Attachment 2, note 4). A rate of change past the limit frees it
+        # from that moment to the end of the record.
+        possible = [s for row in seen.frequency_rows for s in row.released]
+        certain = [s for row in seen.frequency_rows
+                   for s in row.surely_released]
         if seen.rocof_over_at is not None:
-            early = _first([early, seen.rocof_over_at])
-            late = _first([late, seen.rocof_over_at])
-        # R3 keeps its first reading: once frequency has left its zone, or
-        # its rate of change has gone past the limit, the plant may stop.
-        outcome, words = _judge_stop(
-            seen.stopped_at, () if early is None else ((early, math.inf),),
-            () if late is None else ((late, math.inf),), margin)
+            possible.append((seen.rocof_over_at, math.inf))
+            certain.append((seen.rocof_over_at, math.inf))
+        outcome, words = _judge_stop(seen.stopped_at, _merged(possible),
+                                     _merged(certain), margin)
         return Finding(clause, title, outcome, measured, rule, words)
     gap = _power_gap(q, facts, seen)
     if gap:
