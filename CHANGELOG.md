@@ -43,6 +43,69 @@ record that could be measured before gives the same numbers.
   now say the reader has been run on a real plant's records. The grading
   still has not. The README test count now reads 1107.
 
+A new code for India, from a draft, and what it needed in the shared
+grading. No existing scorecard changes.
+
+- `cea-2026-draft`, from the Central Electricity Authority's Draft
+  Technical Standards for Connectivity to the Grid Regulations, 2026,
+  Chapter IV, for inverter-interfaced bulk consumers, as published for
+  comment in the Gazette of India on 31 July 2026. **A draft, not in
+  force.** The code's name and source say so, and so does every report
+  against it. It grades the dip curve of Figure 13 and the over voltage
+  curve of Figure 14, each disturbance from its own start; staying
+  connected; a return to at least 90% of the power drawn before the run's
+  first disturbance within 1 second of the voltage coming back into the
+  continuous range of 0.90 to 1.10 pu, after every dip and after the first
+  rise; up to 15 dips below
+  0.90 pu in any 5 minutes, up to 6 of them below 0.50 pu; and staying
+  connected from 47.5 to 52 Hz. Its eight items out of scope, among them
+  the reactive current response, the rate of change of frequency and the
+  phase angle, and its seven open questions are carried on the code.
+  `validate/check_cea2026.py` checks the curves and every constant against
+  an extract of the Gazette, `validate/src_cea_2026_draft.txt`, and runs in
+  CI. `docs/CEA-2026-DRAFT.md` has the values as printed and the readings.
+- A voltage against time curve can carry a ceiling for over voltage:
+  `VoltageProfile.ceiling`, with `ceiling_at` and `ceiling_before`. Each
+  rise above the continuous range is judged against it from its own start,
+  the mirror of a dip against the floor. A curve without a ceiling is
+  graded exactly as before.
+- `GridCode` has five new fields, each off for every existing code.
+  `applies_from_mw`: below it, `check`, `simulate`, `repeated` and
+  `reclosing` grade nothing, say why and exit with code 2, and `sweep`
+  marks every cell not required and exits with 0.
+  `recovery_after_swell`: the recovery obligation also follows the first
+  over voltage, as a check named `power recovery after over voltage`,
+  except when a dip starts before the recovery time is up.
+  `recovery_adjustable`: the range a recovery time may be set within.
+  `with_directed_recovery(code, seconds)` sets it, and a facility
+  description may give `directed_recovery_s` for `check` to use. Any code
+  without the range refuses it. `dip_series`, a `DipSeries`: how many dips
+  in a row the code asks a facility to ride through. A run with more is
+  graded up to the start of the first dip past the limit, every trace cut
+  there, and a check named `repeated dips` reports the count, and the cut
+  where there is one, without failing. `recovery_after_each_dip`: the
+  recovery is checked after every dip of a run, each from its own return
+  to the recovery voltage, rather than after the first only. A dip
+  followed by the next one before its recovery time is up is not checked,
+  and the check names it. In a run cut at the `dip_series` limit, the dip
+  it was cut at counts as the next one.
+- For a code with a `dip_series`, `check` and `sweep` also run its test
+  series of dips: one more line in `check`, one more column, `series`, in
+  `sweep`, and a `series` entry in both JSON reports, beside `cells`, which
+  still holds the corners only. The test series for `cea-2026-draft` is 15
+  dips, 6 to 0.15 pu for 0.3 s and 9 to 0.85 pu for 3 s, each followed by
+  nominal voltage for the recovery time in use and 10 ms more.
+  `sag_series` and `sag_series_end` in `ridethrough.facility` build it,
+  with every start and end on a whole microsecond, so each dip lasts
+  exactly its length however many dips come before it.
+- The GitHub Action ends with a notice and succeeds when the code does not
+  apply to the facility, rather than failing on exit code 2. A trip now
+  also fails the step when it is in a code's test series of dips, and the
+  error reads "facility trips against" the code.
+- `tests/test_cea2026.py` checks the code, the ceiling, the counting of
+  dips, the recovery after every dip, the commands and the check script.
+  The README test count now reads 1400.
+
 ## 0.9.0 (2026-12-08)
 
 Ireland: three new codes from EirGrid's Grid Code, as modified by MPID

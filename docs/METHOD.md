@@ -31,6 +31,13 @@ Regulation of Utilities approved in decision paper CRU2026145 of
 22 September 2026. Who each clause binds, and the three other documents
 used, are in [EIRGRID.md](EIRGRID.md).
 
+**CEA 2026 draft.** Draft Central Electricity Authority (Technical
+Standards for Connectivity to the Grid) Regulations, 2026, Gazette of
+India, Extraordinary, Part III, Section 4, No. 485, 31 July 2026,
+Chapter IV, for inverter-interfaced bulk consumers. A draft, published for
+comment and not in force. The values and readings are in
+[CEA-2026-DRAFT.md](CEA-2026-DRAFT.md).
+
 Versions 0.1.0 through 0.5.0 of this package were built from an ERCOT
 presentation of NOGRR282 given to the System Protection Working Group on
 24 February 2026. That presentation described a draft. Nineteen further sets
@@ -95,6 +102,20 @@ from fault inception.
 **Rule statement** (EirGrid CC.7.4.3.2, Figure CC.7.4.3.2). A floor
 against time measured from fault inception, drawn as steps: 0 pu to
 0.15 s, 0.50 pu to 0.45 s, and 0.90 pu after that.
+
+**Rule statement** (CEA 2026 draft, regulations 143 and 150, Figures 13
+and 14). A floor against time for under voltage: 0.15 pu to 0.3 s, then
+straight to 0.85 pu at 3 s and to 0.90 pu at 10 s. And a ceiling against
+time for over voltage, drawn as steps: 1.3 pu to 0.2 s, 1.2 pu to 2 s, and
+1.1 pu after that.
+
+**Model statement** (`VoltageProfile.ceiling`). A curve may carry a
+ceiling as well as a floor. Each rise above the continuous range is then
+judged against the ceiling from its own start, the mirror of a dip
+against the floor: a held stretch meets the ceiling just before it ends,
+so a rise that ends exactly where the ceiling steps down is on it. A curve
+without a ceiling is graded as before, and a rise against it is outside
+what the curve covers.
 
 **Model statement** (`VoltageProfile.floor_before`). A held stretch of
 voltage is judged against the floor just before it ends, because it stops
@@ -232,7 +253,80 @@ The values as printed and the rest of the readings are in
 
 ---
 
-## 7. What this package does not grade, and why
+## 7. The CEA 2026 draft obligations, regulations 133 to 162
+
+| regulation | obligation | graded |
+| --- | --- | --- |
+| 143, Figure 13 | stay on or above the floor and remain connected | yes |
+| 150, Figure 14 | stay on or below the ceiling and remain connected | yes |
+| provisos to 144 and 151 | 90% of pre-fault active power within 1 second of restoration of voltage, or a time set within 1.0 to 10 seconds | yes, after every dip and after the first rise |
+| 157 and 158 | remain connected for up to 15 dips below 0.9 pu in any 5 minutes, at least 6 of them below 0.5 pu, a reclosed fault counting as a separate dip | yes, staying connected, the curve and recovery for each dip |
+| 159 | operate from 47.5 to 52 Hz | yes |
+| 133 | applies from 50 MW at the PoI | the commands grade nothing below it |
+| 142, 144 to 149, 151 to 156 | the reactive current response | no, see below |
+| 160 to 162 | rate of change of frequency and phase angle | no, see below |
+
+**Rule statement** (provisos to 144 and 151). "active power be restored to
+at least 90% of the pre-fault level within 1 second of restoration of
+voltage. The active power recovery time shall be adjustable within a
+configurable range of 1.0 to 10 seconds."
+
+**Open question.** "Restoration of voltage" has no number in the draft. It
+is read as the voltage back in the continuous range of regulation 139, at
+or above 0.90 pu after a dip and at or below 1.10 pu after a rise, as
+regulations 146 and 153 speak of the return of the voltage within the
+continuous operating range.
+
+**Model statement.** Nothing requires the facility to keep drawing power
+during the disturbance, because the draft's default reactive current
+priority mode constrains the active current and gives no floor for it. So
+no keep-consuming check and no current ceiling apply.
+
+**Open question.** The draft names no kind of site. Whether a data centre
+is an inverter-interfaced bulk consumer is a reading.
+
+**Rule statement** (157 and 158). The facility "shall remain connected to
+the grid for a series of up to 15 voltage disturbance below 0.9 p.u within
+any 5-minute period as per the LVRT capability", "for at least 06 voltage
+disturbance below 0.5 p.u", and shall "meet the performance requirements
+specified in LVRT conditions" during them. A reclosed fault "shall be
+counted as a separate voltage disturbance".
+
+**Model statement.** A dip is one stretch of voltage below 0.90 pu, deep if
+its lowest voltage is below 0.50 pu, counted in a 5 minute window from its
+start, with both ends of the window included. At the first dip that makes
+a window hold 16 dips, or 7 deep ones, every trace is cut at that dip's
+start, holding its last value, and the run is graded up to there. The cut
+is reported in a check named `repeated dips`, which never fails.
+
+**Open question.** The 6 is read as the most deep dips graded in one
+window. A reclose that does not bring the voltage back to 0.90 pu before
+the fault returns is counted with that fault as one dip, because the
+voltage alone does not show a reclose. The second proviso is read as
+asking for the recovery after every dip, against the power drawn before
+the run's first disturbance.
+
+**Model statement.** Recovery is checked after every dip, each from its
+own return to 0.90 pu. A dip followed by the next one before its recovery
+time is up is not checked, and the check names it. When the next dip
+starts just as the time is up, the power just before that dip is what
+counts. In a run cut at the series limit, the dip it was cut at counts as
+the next dip. Recovery after the first rise follows the same rule: a dip
+that starts before its time is up leaves it unchecked, and the dip's own
+recovery is checked. Every other code checks recovery after the first dip
+only.
+
+**Model statement.** `check` and `sweep` run a test series of their own:
+15 dips, 6 to 0.15 pu for 0.3 s and 9 to 0.85 pu for 3 s, alternating for
+the first twelve, each followed by nominal voltage for the recovery time in
+use and 10 ms more, so that every dip's recovery is checked.
+
+The values as printed and the rest of the readings are in
+[CEA-2026-DRAFT.md](CEA-2026-DRAFT.md).
+
+---
+
+## 8. What this package does not grade, and why
 
 These are carried on each code object as `out_of_scope`, so the list is in
 the software rather than only in this document.
@@ -269,9 +363,18 @@ EirGrid codes also leave out the ramp up rate in CC.7.4.3.2, the
 coordination with the TSO in CC.7.4.2.3 and the derogation process under
 CRU2026145, each with its reason.
 
+**CEA 2026 draft, 142 and 144 to 156.** The reactive current response, its
+gains and the 1.1 pu overload capability. The facility model carries no
+reactive current, and the draft leaves the gains to studies for each
+site. The draft code also leaves out the short circuit ratio and stable
+operation down to it, the reactive power capability, protection settings,
+the rated power and voltage variation provisos of 159, the rate of change
+of frequency in 160 and 161, the phase angle in 162, and the control
+requirements of 163 to 168, each with its reason.
+
 ---
 
-## 8. The facility model
+## 9. The facility model
 
 **Model statement** (`ridethrough/facility.py`). The chain is grid, then
 optionally a UPS, then the server power supplies, then the IT load, with
@@ -298,7 +401,7 @@ failed. The model says what inside the building failed.
 
 ---
 
-## 9. What this is not
+## 10. What this is not
 
 This is an averaged model. It carries energy and power at the millisecond
 scale. It does not resolve point-on-wave switching, harmonics, phase

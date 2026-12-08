@@ -23,4 +23,5 @@ jobs:
       - run: python validate/check_prc029.py
       - run: python validate/check_cea.py
       - run: python validate/check_eirgrid.py
+      - run: python validate/check_cea2026.py
       - run: python -m pytest -q

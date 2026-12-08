@@ -34,7 +34,7 @@ body:
     id: code
     attributes:
       label: Which code
-      options: ["ercot", "ercot-2028", "energinet", "eirgrid-110", "eirgrid-220", "eirgrid-400", "all of them"]
+      options: ["ercot", "ercot-2028", "energinet", "eirgrid-110", "eirgrid-220", "eirgrid-400", "cea-2026-draft", "all of them"]
     validations:
       required: true
   - type: textarea

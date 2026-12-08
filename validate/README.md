@@ -9,6 +9,7 @@ python validate/check_scalars.py   # each 2.15 and 2.6.4 constant, against a quo
 python validate/check_prc029.py    # the PRC-029-2 tables and constants
 python validate/check_cea.py       # the CEA table, curve and constants
 python validate/check_eirgrid.py   # the EirGrid table, ranges, curve and constants
+python validate/check_cea2026.py   # the CEA 2026 draft curves, range and constants
 ```
 
 `src_2_15.txt` and `src_2_6_4.txt` are the two sections of ERCOT Nodal
@@ -69,6 +70,19 @@ its stated page. The figure is a drawing with no text behind it, the symbol
 that marks CC.7.4.2 as a DCC Unit requirement differs from its neighbour
 only by a stroke, and one value in the guide is marked by its colour, so
 those were read by eye and `--pdf` cannot check them.
+
+`src_cea_2026_draft.txt` is an extract of the Draft Central Electricity
+Authority (Technical Standards for Connectivity to the Grid) Regulations,
+2026, as published for comment in the Gazette of India on 31 July 2026. The
+draft is not in force. Each line gives its page, and the header gives where
+the PDF was downloaded and its sha256. `check_cea2026.py` reads the corners
+of Figures 13 and 14 out of it and asserts that `ridethrough/cea2026.py`
+holds the same curves, then asserts each constant against a sentence in the
+extract, the frequency range at both ends, and that the `cea-2026-draft`
+code is built from those values. Run with `--pdf g26` and a copy of that
+Gazette issue, it also checks that every quoted line is found on its stated
+page. The two figures are drawings with no text behind them, so their
+labels were read by eye and `--pdf` cannot check them.
 
 The point of keeping these in the repository is that anyone can rerun them.
 A claim that the numbers come from the rule is worth less than a script

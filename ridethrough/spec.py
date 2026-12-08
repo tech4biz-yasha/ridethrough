@@ -28,6 +28,12 @@ as seconds at rated power.
 Only `name`, `rated_power_mw` and `psu` are required. Leave `ups` or
 `battery` out and the model runs without them, which is itself a common and
 revealing configuration.
+
+`directed_recovery_s` is for a code that lets the recovery time be
+adjusted, such as `cea-2026-draft`, where the draft allows a setting from
+1.0 to 10 seconds. Give the time the facility is set to, and
+`ridethrough check` grades against it and says so. With any other code it
+is refused.
 """
 
 from __future__ import annotations
@@ -105,6 +111,11 @@ def facility_from_dict(raw: dict[str, Any]) -> Facility:
             else None
         ),
         transfer_scheme=bool(raw.get("transfer_scheme", False)),
+        directed_recovery_s=(
+            float(raw["directed_recovery_s"])
+            if raw.get("directed_recovery_s") is not None
+            else None
+        ),
         sag_count_trip=raw.get("sag_count_trip"),
         sag_count_window_s=float(raw.get("sag_count_window_s", 60.0)),
         notes=str(raw.get("notes", "")),

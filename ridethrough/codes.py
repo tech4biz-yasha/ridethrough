@@ -18,13 +18,18 @@ The EirGrid codes for Ireland are transcribed from the EirGrid Grid Code,
 Version 18, issue date 27 October 2026, clauses CC.7.4.2 and CC.7.4.3, as
 modified by MPID 345. Their values are in `eirgrid.py`, each with its
 clause.
+
+The `cea-2026-draft` code is transcribed from the CEA's Draft Technical
+Standards for Connectivity to the Grid Regulations, 2026, for
+inverter-interfaced bulk consumers. It is a draft and not in force. Its
+values are in `cea2026.py`, each with its regulation.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from . import eirgrid
+from . import cea2026, eirgrid
 from .envelope import (
     ENERGINET_UV_FRT,
     ERCOT_COOLING_EXEMPT_BELOW_PU,
@@ -98,6 +103,58 @@ class TransferPath:
 
 
 @dataclass(frozen=True)
+class DipSeries:
+    """How many dips in a row a code asks a facility to ride through.
+
+    A dip is one stretch of voltage below `below_pu`. A code with a series
+    asks the facility to ride through up to `count` dips inside any window
+    of `window_seconds`, up to `deep_count` of them going below
+    `deep_below_pu`. A dip that takes a window past either number is beyond
+    what the code asks, so a run is graded up to the start of that dip.
+
+    `test` is the series `check` and `sweep` run, as (depth in pu, duration
+    in seconds) pairs in order. Each dip is followed by nominal voltage for
+    the code's longest recovery time and `gap_beyond_recovery_seconds`
+    more. The series must fit inside the limits, so that every dip in it is
+    graded.
+
+    The scalars a caller passes to `grade` alongside the traces, such as
+    `cooling_tripped`, cover the whole run and are not cut with it. No code
+    with a series uses them.
+    """
+
+    count: int
+    window_seconds: float
+    below_pu: float
+    deep_count: int
+    deep_below_pu: float
+    test: tuple[tuple[float, float], ...]
+    gap_beyond_recovery_seconds: float
+
+    def __post_init__(self) -> None:
+        if self.count < 1:
+            raise ValueError("a series must allow at least one dip")
+        if not 0 <= self.deep_count <= self.count:
+            raise ValueError("the deep count must be from 0 to the count")
+        if self.window_seconds <= 0 or self.gap_beyond_recovery_seconds <= 0:
+            raise ValueError("the window and the gap must be positive")
+        if not 0 < self.deep_below_pu <= self.below_pu:
+            raise ValueError("a deep dip must go below the dip level")
+        if not self.test:
+            raise ValueError("the test series needs at least one dip")
+        if any(
+            not 0 <= depth < self.below_pu or duration <= 0
+            for depth, duration in self.test
+        ):
+            raise ValueError(
+                "each test dip must go below the dip level for a positive time"
+            )
+        deep = sum(1 for depth, _ in self.test if depth < self.deep_below_pu)
+        if len(self.test) > self.count or deep > self.deep_count:
+            raise ValueError("the test series must fit inside the limits")
+
+
+@dataclass(frozen=True)
 class GridCode:
     name: str
     source: str
@@ -164,6 +221,29 @@ class GridCode:
     # whose numbering differs from ERCOT's. A check not listed here keeps
     # the ERCOT clause the grader names by default.
     clauses: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+
+    # The size in MW below which the code's ride-through part does not
+    # apply, for a code that states one in a way the commands can use. None
+    # means the commands grade a facility of any size, as before.
+    applies_from_mw: float | None = None
+
+    # Whether the recovery obligation also follows an over voltage, timed
+    # from the voltage coming back to the top of the continuous range.
+    recovery_after_swell: bool = False
+
+    # The range a recovery time may be set within, where the code lets the
+    # setting be adjusted. None means the time is fixed.
+    recovery_adjustable: tuple[float, float] | None = None
+
+    # How many dips in a row the code asks a facility to ride through, for
+    # a code that states a number. None means a run is graded whole, with
+    # no limit on how many dips it holds, as before.
+    dip_series: DipSeries | None = None
+
+    # Whether the recovery obligation follows every dip of a run rather
+    # than only the first, for a code that asks for its low voltage
+    # performance in each dip of a series.
+    recovery_after_each_dip: bool = False
 
     def clause(self, check: str, default: str) -> str:
         """The clause `check` rests on under this code."""
@@ -450,6 +530,207 @@ EIRGRID_400 = GridCode(
     **_EIRGRID_COMMON,
 )
 
+# The CEA's Draft Technical Standards for Connectivity to the Grid
+# Regulations, 2026, Chapter IV, for inverter-interfaced bulk consumers.
+# A draft, not in force. Every value is in `cea2026.py`, with its
+# regulation.
+
+CEA_2026_DRAFT_OPEN_QUESTIONS = (
+    "These are draft regulations, published for comment on 31 July 2026. "
+    "They are not in force, and the values may change before the Authority "
+    "makes them. Every report against this code says draft.",
+    "Regulation 133 applies the ride-through part to inverter-interfaced "
+    "bulk consumers, defined as bulk consumers who receive power through "
+    "electronic based converters for feeding the loads. The draft names no "
+    "kind of site. A data centre whose IT load is fed through UPS "
+    "rectifiers and server power supplies reads as one, but that is a "
+    "reading, and this package grades a site only as an inverter-interfaced "
+    "bulk consumer of 50 MW or more at the point of interconnection.",
+    "Regulation 133 speaks of capacity of 50 MW or above at the point of "
+    "interconnection. This package reads it as the facility's rated power, "
+    "and below 50 MW reports that the ride-through part does not apply.",
+    "The provisos to regulations 144 and 151 time the recovery from "
+    "\"restoration of voltage\", which the draft gives no number for. It is "
+    "read as the voltage coming back into the continuous range of "
+    "regulation 139, at or above 0.90 pu after a dip and at or below "
+    "1.10 pu after an over voltage, as regulations 146 and 153 speak of "
+    "\"the return of the voltage within the continuous operating range\".",
+    "Figures 13 and 14 are drawings, with the time axis not to scale. Their "
+    "labels were read by eye. Figure 13 is stored as straight lines between "
+    "the labelled corners and Figure 14 as steps. A voltage exactly on the "
+    "thick line is read as one the facility must ride through.",
+    "Regulation 159 gives no time limit for operating between 47.5 and "
+    "49.5 Hz or between 50.5 and 52 Hz. This package reads the whole range "
+    "from 47.5 to 52 Hz, both ends included, as one the facility stays "
+    "connected through for any time.",
+    "Regulation 157 asks the facility to remain connected for up to 15 "
+    "dips below 0.9 pu in any 5 minutes, and for at least 6 below 0.5 pu. "
+    "This package reads the 6 as the most below 0.50 pu it grades inside "
+    "one 5 minute window, so a seventh there is past what the draft asks. "
+    "Its second proviso asks for the LVRT performance requirements during "
+    "the series, so the recovery is graded after every dip, against the "
+    "power drawn before the run's first disturbance. A dip followed by the "
+    "next one before its recovery time is up is not graded on recovery, nor "
+    "is a rise followed by a dip that soon, and in a run cut at the limit "
+    "the dip it was cut at counts as the next. "
+    "Regulation 158 counts a fault re-established after an automatic "
+    "reclose as a separate disturbance. The voltage alone does not show a "
+    "reclose. This package counts a dip as one stretch of voltage below "
+    "0.90 pu, so a reclose after which the voltage gets back to 0.90 pu "
+    "before the fault returns counts as a second dip, and one after which "
+    "it does not is counted with the fault before it as one dip, judged "
+    "against Figure 13 from the first fault's start.",
+)
+
+CEA_2026_DRAFT_OUT_OF_SCOPE = (
+    (
+        "132",
+        "The short circuit ratio at the point of interconnection, and "
+        "operating stably at a ratio of 5, or at the actual ratio if that is "
+        "lower. The facility model takes the voltage as given and has no "
+        "network, so it cannot show stability against one.",
+    ),
+    (
+        "134 to 136, Figures 11 and 12",
+        "The reactive power capability. The facility model carries active "
+        "power only, so it cannot show reactive power.",
+    ),
+    (
+        "140 and 141",
+        "Ride-through activation settings, decided by system studies, and "
+        "the filtering and one-cycle measurement window of under and over "
+        "voltage protection. These are design requirements on settings, and "
+        "this package grades outcomes rather than settings.",
+    ),
+    (
+        "142, Table 6, 144 to 149 and 151 to 156",
+        "The reactive current response: the step response, settling time "
+        "and band of Table 6, the current priority modes, the 1.1 pu "
+        "overload capability, and the K+ and K- gains, which the draft "
+        "leaves to simulation studies by the transmission utility and load "
+        "despatch centre for each site. The facility model carries no "
+        "reactive current, and the gains have no value to grade against "
+        "until those studies set them.",
+    ),
+    (
+        "159, rated power and proviso",
+        "Drawing rated power from 49.5 to 50.5 Hz, and keeping the "
+        "performance with a voltage variation of up to 5%. A frequency run "
+        "is checked for staying connected, and nothing else.",
+    ),
+    (
+        "160 and 161",
+        "Riding through a rate of change of frequency up to and including "
+        "5.0 Hz per second, averaged over at least 0.1 second, and the "
+        "protection that must not impede it. The facility model has nothing "
+        "that responds to a rate of change of frequency.",
+    ),
+    (
+        "162",
+        "Riding through a positive sequence phase angle change up to and "
+        "including 25 electrical degrees. The facility model carries "
+        "voltage magnitude only, not its angle.",
+    ),
+    (
+        "163 to 168",
+        "Ramp rates, minimum power level, despatch signals and reactive "
+        "power control modes. These are control requirements, not "
+        "ride-through.",
+    ),
+)
+
+CEA_2026_DRAFT_CLAUSES = (
+    ("applies", "Regulation 133"),
+    ("envelope", "Regulations 143 and 150, Figures 13 and 14"),
+    ("stays connected", "Regulations 143 and 150"),
+    ("power recovery", "Provisos to regulations 144 and 151"),
+    ("power recovery after over voltage", "Proviso to regulation 151"),
+    ("repeated dips", "Regulations 157 and 158"),
+    ("frequency envelope", "Regulation 159"),
+    ("frequency stays connected", "Regulation 159"),
+)
+
+CEA_2026_DRAFT = GridCode(
+    name="CEA 2026 draft, inverter-interfaced bulk consumers",
+    source=cea2026.SOURCE,
+    voltage=cea2026.PROFILE,
+    frequency=cea2026.FREQUENCY,
+    recovery=(
+        RecoveryPoint(
+            seconds=cea2026.RECOVERY_SECONDS,
+            fraction=cea2026.RECOVERY_FRACTION,
+        ),
+    ),
+    recovery_voltage_pu=cea2026.RECOVERY_VOLTAGE_PU,
+    current_limit_pu=None,
+    current_blocking_allowed=False,
+    keep_consuming_above_pu=None,
+    transfer=None,
+    cooling_exempt_below_pu=None,
+    frequency_keep_consuming=False,
+    notes=(
+        "A draft, not in force. Regulations 143 and 150 ask the facility to "
+        "remain connected while the voltage is on or above the thick line "
+        "of Figure 13 and on or below that of Figure 14. Nothing requires "
+        "it to keep drawing active power during the disturbance: in the "
+        "default reactive current priority mode the active current may be "
+        "constrained. It must then restore at least 90% of its pre-fault "
+        "active power within 1 second of the voltage coming back into the "
+        "continuous range, or within the time it is set to, from 1.0 to "
+        "10 seconds. It must ride through up to 15 "
+        "dips below 0.90 pu in any 5 minutes, up to 6 of them below "
+        "0.50 pu, with the same recovery after each. The ride-through part "
+        "applies from 50 MW at the point of interconnection."
+    ),
+    open_questions=CEA_2026_DRAFT_OPEN_QUESTIONS,
+    out_of_scope=CEA_2026_DRAFT_OUT_OF_SCOPE,
+    clauses=CEA_2026_DRAFT_CLAUSES,
+    applies_from_mw=cea2026.APPLIES_FROM_MW,
+    recovery_after_swell=True,
+    recovery_adjustable=cea2026.RECOVERY_ADJUSTABLE,
+    recovery_after_each_dip=True,
+    dip_series=DipSeries(
+        count=cea2026.MFRT_COUNT,
+        window_seconds=cea2026.MFRT_WINDOW_SECONDS,
+        below_pu=cea2026.MFRT_BELOW_PU,
+        deep_count=cea2026.MFRT_DEEP_COUNT,
+        deep_below_pu=cea2026.MFRT_DEEP_BELOW_PU,
+        test=cea2026.SERIES_TEST,
+        gap_beyond_recovery_seconds=(
+            cea2026.SERIES_GAP_BEYOND_RECOVERY_SECONDS
+        ),
+    ),
+)
+
+
+def with_directed_recovery(code: GridCode, seconds: float) -> GridCode:
+    """`code` with its recovery time set to `seconds`, where the code lets
+    the setting be adjusted and `seconds` is in its range.
+
+    The name says the setting, so every report shows what it was graded
+    against.
+    """
+    if code.recovery_adjustable is None:
+        raise ValueError(
+            f"{code.name} has a fixed recovery time, so a recovery time "
+            f"setting does not apply"
+        )
+    low, high = code.recovery_adjustable
+    if not low <= seconds <= high:
+        raise ValueError(
+            f"a recovery time of {seconds:g} s is outside the "
+            f"{low:g} to {high:g} s range {code.name} allows"
+        )
+    return replace(
+        code,
+        name=f"{code.name}, recovery time set to {seconds:g} s",
+        recovery=tuple(
+            RecoveryPoint(seconds=seconds, fraction=point.fraction)
+            for point in code.recovery
+        ),
+    )
+
+
 CODES = {
     "ercot": ERCOT,
     "ercot-2028": ERCOT_2028,
@@ -457,4 +738,5 @@ CODES = {
     "eirgrid-110": EIRGRID_110,
     "eirgrid-220": EIRGRID_220,
     "eirgrid-400": EIRGRID_400,
+    "cea-2026-draft": CEA_2026_DRAFT,
 }

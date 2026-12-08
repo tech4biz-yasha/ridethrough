@@ -8,7 +8,7 @@ inputs:
     description: "Path to the facility description JSON."
     required: true
   code:
-    description: "Grid code: ercot, ercot-2028, energinet, eirgrid-110, eirgrid-220 or eirgrid-400."
+    description: "Grid code: ercot, ercot-2028, energinet, eirgrid-110, eirgrid-220, eirgrid-400 or cea-2026-draft (a draft, not in force)."
     required: false
     default: "ercot"
   out:
@@ -16,7 +16,7 @@ inputs:
     required: false
     default: ""
   fail-on-trip:
-    description: "Fail the step if any corner trips."
+    description: "Fail the step if any corner trips, or the test series of dips of a code that has one."
     required: false
     default: "true"
 runs:
@@ -36,7 +36,11 @@ runs:
         STATUS=$?
         set -e
         if [ "${{ inputs.fail-on-trip }}" = "true" ] && [ "$STATUS" -eq 1 ]; then
-          echo "::error::facility trips at one or more corners of ${{ inputs.code }}"
+          echo "::error::facility trips against ${{ inputs.code }}"
           exit 1
+        fi
+        if [ "$STATUS" -eq 2 ]; then
+          echo "::notice::${{ inputs.code }} does not apply to this facility, so nothing was graded"
+          exit 0
         fi
         if [ "$STATUS" -ge 2 ]; then exit "$STATUS"; fi

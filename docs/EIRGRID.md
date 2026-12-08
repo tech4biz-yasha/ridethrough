@@ -112,7 +112,7 @@ A voltage run against an EirGrid code gets four checks.
    the dip, reached within 500 ms of voltage first getting back to 0.90 pu
    and still held when those 500 ms are up. In a run with more than one
    dip, recovery is checked after the first only, as it is for every code
-   in this package.
+   in this package except `cea-2026-draft`.
 
 A frequency run gets the table and stays connected, both CC.7.4.2.1.
 

@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .codes import CODES, ERCOT, GridCode
+from .codes import CODES, ERCOT, DipSeries, GridCode
 from .envelope import (
     CONTINUOUS,
     ERCOT_RECOVERY_FRACTION,
@@ -186,6 +186,8 @@ def _required_by_profile(
     by how long ago the first began.
     """
     dips = excursions(voltage, profile.continuous_low, float("inf"))
+    if profile.ceiling:
+        return _required_by_both_curves(voltage, profile, dips)
     if not dips:
         if any(v < profile.continuous_low for v in voltage.values):
             return None, (
@@ -212,6 +214,81 @@ def _required_by_profile(
     return True, (
         f"{len(dips)} separate dips, each on or above the floor "
         f"(deepest {voltage.minimum():.3f} pu)"
+    )
+
+
+def _one_swell_by_profile(
+    swell: Trace, profile: VoltageProfile
+) -> tuple[bool, str]:
+    """One over voltage against the ceiling, measured from its own start,
+    which is its first sample. The mirror of `_one_dip_by_profile`: the
+    ceiling falls with time, so the binding moment inside a held segment is
+    its end, and a rise that ends exactly where the ceiling steps down is
+    on it."""
+    inception = swell.times[0]
+    for i in range(len(swell.times) - 1):
+        end = swell.times[i + 1]
+        held = swell.values[i]
+        ceiling = profile.ceiling_before(end - inception)
+        if held > ceiling + 1e-9:
+            return False, (
+                f"voltage {held:.3f} pu at {end - inception:.3f} s after the "
+                f"rise is above the {ceiling:.3f} pu ceiling, so the facility "
+                f"may disconnect"
+            )
+    return True, ""
+
+
+def _required_by_both_curves(
+    voltage: Trace, profile: VoltageProfile, dips: list[Trace]
+) -> tuple[bool | None, str]:
+    """A profile with a floor and a ceiling. Each dip below the continuous
+    range is judged against the floor and each rise above it against the
+    ceiling, each from its own start, in the order they happen."""
+    swells = excursions(voltage, float("-inf"), profile.continuous_high)
+    if not dips and not swells:
+        if any(not profile.is_continuous(v) for v in voltage.values):
+            return None, (
+                "voltage leaves the continuous operating range only at the "
+                "last sample, so this run tests nothing"
+            )
+        return None, (
+            "voltage never leaves the continuous operating range, so this "
+            "run tests nothing"
+        )
+
+    events = sorted(
+        [(dip.times[0], "dip", dip) for dip in dips]
+        + [(swell.times[0], "over voltage", swell) for swell in swells],
+        key=lambda event: event[0],
+    )
+    for index, (_, kind, piece) in enumerate(events, start=1):
+        if kind == "dip":
+            inside, reason = _one_dip_by_profile(piece, profile)
+        else:
+            inside, reason = _one_swell_by_profile(piece, profile)
+        if not inside:
+            where = (
+                f"disturbance {index} of {len(events)}, {kind}: "
+                if len(events) > 1
+                else ""
+            )
+            return False, where + reason
+
+    if len(events) == 1:
+        if dips:
+            return True, (
+                f"disturbance stays on or above the floor throughout "
+                f"(deepest {voltage.minimum():.3f} pu)"
+            )
+        return True, (
+            f"disturbance stays on or below the ceiling throughout "
+            f"(highest {voltage.maximum():.3f} pu)"
+        )
+    return True, (
+        f"{len(events)} separate disturbances, each inside the curves "
+        f"(lowest {voltage.minimum():.3f} pu, highest "
+        f"{voltage.maximum():.3f} pu)"
     )
 
 
@@ -348,6 +425,227 @@ def _excursion_spans(
     return spans
 
 
+def _cut_at(trace: Trace, cut: float, before: float) -> Trace:
+    """`trace` up to `cut`, with its value just before `cut` held there.
+
+    `before` is a time earlier than `cut`, used only for a trace whose first
+    sample is not, so that it still keeps two samples.
+    """
+    times = [t for t in trace.times if t < cut]
+    values = list(trace.values[: len(times)])
+    if not times:
+        times, values = [before], [trace.values[0]]
+    return Trace(times + [cut], values + [values[-1]])
+
+
+def _within_series(
+    voltage: Trace, series: DipSeries, clause: str
+) -> tuple[float | None, Check | None]:
+    """Where a run goes past the dips `series` asks a facility to ride
+    through, and the check that reports it.
+
+    Returns the start of the first dip that takes some window past either
+    limit, or None if none does, and a check, or None for a run with fewer
+    than two dips that stays inside. A dip is counted in a window from its
+    start, and a window includes both its ends.
+
+    **Model statement.** The window that a dip takes past a limit is one
+    that ends at that dip's start, so walking the dips in time order and
+    counting back one window from each start finds the first such dip.
+    """
+    dips = excursions(voltage, series.below_pu, float("inf"))
+    starts = [d.times[0] for d in dips]
+    deep = [d.minimum() < series.deep_below_pu for d in dips]
+    minutes = f"{series.window_seconds / 60:g} minutes"
+    limits = (
+        f"this code asks a facility to ride through up to {series.count} "
+        f"dips below {series.below_pu:.2f} pu in any {minutes}, up to "
+        f"{series.deep_count} of them below {series.deep_below_pu:.2f} pu"
+    )
+    most = most_deep = 0
+    for k, begin in enumerate(starts):
+        inside = [
+            j for j in range(k + 1)
+            if starts[j] >= begin - series.window_seconds - 1e-9
+        ]
+        count = len(inside)
+        deep_count = sum(1 for j in inside if deep[j])
+        if count > series.count or deep_count > series.deep_count:
+            return begin, Check(
+                "repeated dips",
+                None,
+                f"the dip that starts at {begin:.3f} s makes {count} dips "
+                f"below {series.below_pu:.2f} pu inside {minutes}, "
+                f"{deep_count} of them below {series.deep_below_pu:.2f} pu; "
+                f"{limits}, so the run is graded up to {begin:.3f} s",
+                clause=clause,
+            )
+        most = max(most, count)
+        most_deep = max(most_deep, deep_count)
+    if len(dips) < 2:
+        return None, None
+    return None, Check(
+        "repeated dips",
+        None,
+        f"at most {most} dips below {series.below_pu:.2f} pu and at most "
+        f"{most_deep} below {series.deep_below_pu:.2f} pu inside any "
+        f"{minutes}; {limits}, so every dip is graded",
+        clause=clause,
+    )
+
+
+def _back_before(
+    power: Trace, level: float, after: float, by: float, next_dip: float | None
+) -> float | None:
+    """`Trace.reaches_and_holds`, for a dip with another one after it.
+
+    When the next dip starts exactly as the window closes, the level is
+    judged on the power just before that dip, rather than on the power at
+    the instant it starts.
+    """
+    end = after + by
+    if next_dip is None or next_dip > end:
+        return power.reaches_and_holds(level, after=after, by=by)
+    reached = next(
+        (t for t, v in zip(power.times, power.values, strict=True)
+         if after <= t < next_dip and v >= level),
+        None,
+    )
+    if reached is None:
+        return None
+    before = [v for t, v in zip(power.times, power.values, strict=True)
+              if t < next_dip]
+    held = before[-1] if before else power.values[0]
+    return reached if held >= level else None
+
+
+def _recovery_after_each_dip(
+    voltage: Trace,
+    active_power: Trace,
+    code: GridCode,
+    effective_pre: float,
+    pre_disturbance_power: float,
+    cut: float | None = None,
+) -> list[Check]:
+    """The recovery checks for a code that asks for recovery after every
+    dip, one per recovery point.
+
+    Each dip's clock starts when the voltage first gets back to the
+    recovery voltage. A dip whose next dip starts before its recovery time
+    is up is not graded on recovery, and the check names it. A run with one
+    dip gets the messages the first-dip check gives.
+
+    `cut` is where a run that went past a code's series of dips was cut:
+    the start of the dip past the limit. It counts as the dip after the
+    last one left in the run.
+    """
+    level = code.recovery_voltage_pu
+    dips = excursions(voltage, level, float("inf"))
+    starts = [d.times[0] for d in dips]
+    restored = [d.times[-1] if d.values[-1] >= level else None for d in dips]
+    clause = code.clause("power recovery", "2.15(3)(b) and (c)")
+    n = len(dips)
+    tolerance = code.recovery_tolerance_of_rated * pre_disturbance_power
+    checks: list[Check] = []
+    for point in code.recovery:
+        label = (
+            "power recovery"
+            if len(code.recovery) == 1
+            else f"power recovery to {point.fraction:.0%}"
+        )
+        target = point.fraction * effective_pre - tolerance
+        graded: list[tuple[int, float]] = []
+        skipped: list[int] = []
+        never: list[int] = []
+        failed: Check | None = None
+        for i in range(n):
+            if restored[i] is None:
+                never.append(i)
+                continue
+            following = starts[i + 1] if i + 1 < n else cut
+            # The same 1e-9 s allowance as the recovery time itself, so
+            # that a next dip starting exactly as the time is up is graded
+            # rather than lost to rounding in the sum.
+            if (following is not None
+                    and following < restored[i] + point.seconds - 1e-9):
+                skipped.append(i)
+                continue
+            back_at = _back_before(
+                active_power, target, restored[i], point.seconds, following
+            )
+            where = "" if n == 1 else f"after dip {i + 1} of {n}, "
+            if back_at is None:
+                failed = Check(
+                    label,
+                    False,
+                    f"{where}never returns to {point.fraction:.0%} of "
+                    f"pre-disturbance power",
+                    clause=clause,
+                )
+                break
+            took = back_at - restored[i]
+            if took > point.seconds + 1e-9:
+                failed = Check(
+                    label,
+                    False,
+                    f"{where}back to {point.fraction:.0%} in {took:.3f} s "
+                    f"against {point.seconds:.1f} s allowed",
+                    margin=point.seconds - took,
+                    clause=clause,
+                )
+                break
+            graded.append((i, took))
+        if failed is not None:
+            checks.append(failed)
+            continue
+        notes = []
+        if skipped:
+            numbers = ", ".join(str(i + 1) for i in skipped)
+            notes.append(
+                f"dip{'s' if len(skipped) > 1 else ''} {numbers} "
+                f"{'are' if len(skipped) > 1 else 'is'} followed by the next "
+                f"within {point.seconds:.1f} s of the voltage coming back, so "
+                f"not graded on recovery"
+            )
+        if never:
+            notes.append(
+                f"the voltage never returns above {level:.2f} pu after dip "
+                f"{never[0] + 1}"
+            )
+        if not graded:
+            detail = (
+                f"voltage never returns above {level:.2f} pu"
+                if n == 1 or len(never) == n
+                else f"no dip is followed by {point.seconds:.1f} s at or "
+                f"above {level:.2f} pu; " + "; ".join(notes)
+            )
+            checks.append(Check(label, None, detail))
+            continue
+        slowest, took = max(graded, key=lambda pair: pair[1])
+        if n == 1:
+            detail = (
+                f"back to {point.fraction:.0%} in {took:.3f} s against "
+                f"{point.seconds:.1f} s allowed"
+            )
+        else:
+            which = (
+                f"the {n} dips," if len(graded) == n
+                else f"the {len(graded)} dips graded, of {n},"
+            )
+            detail = (
+                f"back to {point.fraction:.0%} after each of {which} the "
+                f"slowest in {took:.3f} s, after dip {slowest + 1}, against "
+                f"{point.seconds:.1f} s allowed"
+            )
+        if notes:
+            detail += "; " + "; ".join(notes)
+        checks.append(
+            Check(label, True, detail, margin=point.seconds - took,
+                  clause=clause)
+        )
+    return checks
+
+
 def grade(
     voltage: Trace,
     connected: Trace,
@@ -376,10 +674,27 @@ def grade(
     is never inferred from the trace, because inferring it would let a
     facility that dropped out unintentionally be graded against the clause
     written for one that did so by design.
+
+    For a code with a `dip_series`, a run with more dips than the code asks
+    a facility to ride through is graded up to the start of the dip that
+    goes past the limit. Every trace is cut there, holding its last value.
     """
     if isinstance(code, str):
         code = CODES[code]
     envelope = code.voltage
+    series_check = None
+    cut = None
+    if code.dip_series is not None:
+        cut, series_check = _within_series(
+            voltage, code.dip_series,
+            code.clause("repeated dips", "repeated dips"),
+        )
+        if cut is not None:
+            first = voltage.times[0]
+            voltage = _cut_at(voltage, cut, first)
+            connected = _cut_at(connected, cut, first)
+            active_power = _cut_at(active_power, cut, first)
+            current = _cut_at(current, cut, first)
     required, reason = ride_through_required(voltage, envelope)
     result = Result(verdict=ERROR, required=required, code=code.name)
 
@@ -395,6 +710,8 @@ def grade(
         Check("envelope", required or None, reason,
               clause=code.clause("envelope", "Table A"))
     )
+    if series_check is not None:
+        result.checks.append(series_check)
     if not required:
         result.verdict = NOT_REQUIRED
         return result
@@ -583,14 +900,24 @@ def grade(
             )
 
     # --- recovery ----------------------------------------------------------
-    if recovered_at is None:
-        result.checks.append(
-            Check(
-                "power recovery",
-                None,
-                f"voltage never returns above {code.recovery_voltage_pu:.2f} pu",
+    if code.recovery_after_each_dip and first_low is not None:
+        result.checks.extend(
+            _recovery_after_each_dip(
+                voltage, active_power, code, effective_pre,
+                pre_disturbance_power, cut,
             )
         )
+    elif recovered_at is None:
+        # A code that also grades recovery after an over voltage says why
+        # there is nothing to grade here when the run has no dip at all.
+        # Every other code keeps the message it has always given.
+        detail = (
+            f"voltage never falls below {code.recovery_voltage_pu:.2f} pu, so "
+            f"there is no dip to recover from"
+            if first_low is None and code.recovery_after_swell
+            else f"voltage never returns above {code.recovery_voltage_pu:.2f} pu"
+        )
+        result.checks.append(Check("power recovery", None, detail))
     else:
         tolerance = code.recovery_tolerance_of_rated * pre_disturbance_power
         for point in code.recovery:
@@ -693,6 +1020,97 @@ def grade(
                     clause=code.clause("transfer route", "2.15(3)(e)"),
                 )
             )
+
+    # --- recovery after an over voltage ------------------------------------
+    # Only for a code that asks for it, such as the CEA 2026 draft, whose
+    # proviso to regulation 151 asks for the same recovery after a high
+    # voltage ride-through as after a low one. The clock starts when the
+    # voltage is back at or below the top of the continuous range.
+    if code.recovery_after_swell:
+        first_high = next(
+            (t for t, v in zip(voltage.times, voltage.values, strict=True)
+             if v > envelope.continuous_high),
+            None,
+        )
+        restored_at = (
+            next(
+                (t for t, v in zip(voltage.times, voltage.values, strict=True)
+                 if t >= first_high and v <= envelope.continuous_high),
+                None,
+            )
+            if first_high is not None
+            else None
+        )
+        if first_high is not None and restored_at is None:
+            result.checks.append(
+                Check(
+                    "power recovery after over voltage",
+                    None,
+                    f"voltage never returns to {envelope.continuous_high:.2f} "
+                    f"pu or below",
+                    clause=code.clause("power recovery after over voltage",
+                                       "power recovery"),
+                )
+            )
+        elif restored_at is not None:
+            # A dip that starts before the recovery time is up interrupts
+            # it, as one dip interrupts the recovery after the dip before.
+            # The rise is then not graded on recovery, and the dip's own
+            # recovery is. Where a run was cut at a series limit, the cut is
+            # such a dip.
+            next_dip = next(
+                (t for t, v in zip(voltage.times, voltage.values, strict=True)
+                 if t >= restored_at and v < code.recovery_voltage_pu),
+                cut,
+            )
+            tolerance = code.recovery_tolerance_of_rated * pre_disturbance_power
+            for point in code.recovery:
+                target = point.fraction * effective_pre - tolerance
+                if (next_dip is not None
+                        and next_dip < restored_at + point.seconds - 1e-9):
+                    result.checks.append(
+                        Check(
+                            "power recovery after over voltage",
+                            None,
+                            f"a dip starts within {point.seconds:.1f} s of "
+                            f"the voltage coming back to "
+                            f"{envelope.continuous_high:.2f} pu or below, so "
+                            f"not graded on recovery",
+                            clause=code.clause(
+                                "power recovery after over voltage",
+                                "power recovery"),
+                        )
+                    )
+                    continue
+                back_at = _back_before(
+                    active_power, target, restored_at, point.seconds,
+                    next_dip,
+                )
+                if back_at is None:
+                    result.checks.append(
+                        Check(
+                            "power recovery after over voltage",
+                            False,
+                            f"never returns to {point.fraction:.0%} of "
+                            f"pre-disturbance power",
+                            clause=code.clause(
+                                "power recovery after over voltage",
+                                "power recovery"),
+                        )
+                    )
+                    continue
+                took = back_at - restored_at
+                result.checks.append(
+                    Check(
+                        "power recovery after over voltage",
+                        took <= point.seconds + 1e-9,
+                        f"back to {point.fraction:.0%} in {took:.3f} s against "
+                        f"{point.seconds:.1f} s allowed",
+                        margin=point.seconds - took,
+                        clause=code.clause("power recovery after over voltage",
+                                           "power recovery"),
+                    )
+                )
 
     # --- six sags in ninety seconds ---------------------------------------
     if code.min_sags is not None and len(spans) >= 2:

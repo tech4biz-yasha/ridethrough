@@ -31,6 +31,12 @@ has required every demand facility connected to the transmission system
 to ride through faults, and says it should bring at least 90% of its power
 back within 500 ms of the voltage recovering to 90%.
 
+India has a draft. The Central Electricity Authority's draft connectivity
+regulations of 31 July 2026, not yet in force, would ask inverter-interfaced
+bulk consumers of 50 MW or more to ride through voltage and frequency
+disturbances, up to 15 dips in any 5 minutes, and bring 90% of their power
+back within 1 second.
+
 There is no open, reproducible way to check whether a submitted claim holds
 up. This is that check.
 
@@ -97,8 +103,9 @@ the model runs without one, which is itself a revealing configuration.
     code: ercot
 ```
 
-The step fails if any corner trips. Put it next to the model you submit and
-you find out before the system operator does.
+The step fails if any corner trips, or the test series of dips of a code
+that has one. Put it next to the model you submit and you find out before
+the system operator does.
 
 ## The public table
 
@@ -201,6 +208,7 @@ ridethrough sweep --code energinet
 | `eirgrid-110` | voltage against time | none | 90% in 0.5 s |
 | `eirgrid-220` | voltage against time | none | 90% in 0.5 s |
 | `eirgrid-400` | voltage against time | none | 90% in 0.5 s |
+| `cea-2026-draft` | voltage against time, with an over voltage ceiling | none | 90% in 1 s |
 
 The current column is not a detail. ERCOT caps the current a facility may
 draw during a disturbance. Energinet Section 11(2) explicitly permits current
@@ -220,6 +228,26 @@ nothing requires it to keep drawing power. The recovery after the dip has
 clause binds and the readings behind the grading are in
 [docs/EIRGRID.md](docs/EIRGRID.md).
 
+`cea-2026-draft` is India's Central Electricity Authority's Draft Technical
+Standards for Connectivity to the Grid Regulations, 2026, Chapter IV, for
+inverter-interfaced bulk consumers. **It is a draft, not in force**, and
+every report against it says so. It grades the dip curve of Figure 13 and
+the over voltage curve of Figure 14, each disturbance from its own start,
+and a return to 90% of the power drawn before the run's first disturbance
+within 1 second of the voltage coming back into the continuous range,
+after every dip and after the first rise. A facility may state the
+recovery time it is set to, from 1.0 to 10 seconds, the range the draft
+lets it be adjusted within. Up to 15 dips below 0.90 pu in any 5 minutes,
+up to 6 of them below 0.50 pu, are graded, and a run with more is graded
+up to the start of the first dip past that. `check` and `sweep` also run
+a test series of 15 dips, 6 at 0.15 pu for 0.3 s and 9 at 0.85 pu for
+3 s, each followed by the recovery time and 10 ms more at nominal
+voltage. The ride-through part applies from 50 MW, and below that the
+commands grade nothing and say why. The draft names no
+kind of site, so whether a data centre is an inverter-interfaced bulk
+consumer is a reading. The values as printed, the readings and what is
+not graded are in [docs/CEA-2026-DRAFT.md](docs/CEA-2026-DRAFT.md).
+
 ## Frequency
 
 Section 2.6.4 is graded separately, because the rule is separate.
@@ -236,6 +264,10 @@ the rule says should rather than shall.
 The EirGrid codes carry Table CC.7.4.2.1 of the Irish Grid Code, which the
 Grid Code marks as a requirement on DCC Units. Against them a frequency run
 is checked for the table and for staying connected, and nothing else.
+
+`cea-2026-draft` carries regulation 159 of the CEA draft: operate from
+47.5 to 52 Hz, with no time limit given anywhere in that range. A frequency
+run against it is checked for staying connected, and nothing else.
 
 ## Inverter-based generators: PRC-029-2
 
@@ -320,6 +352,7 @@ python validate/check_scalars.py
 python validate/check_prc029.py
 python validate/check_cea.py
 python validate/check_eirgrid.py
+python validate/check_cea2026.py
 ```
 
 The first parses Table A out of the rule text in `validate/` and asserts
@@ -334,7 +367,10 @@ the labels on its axes were read by eye. The fifth checks the Irish
 frequency table, the three continuous voltage ranges, the corners of
 Figure CC.7.4.3.2 and each EirGrid constant against an extract of the Grid
 Code and three other documents. That figure is a drawing too, so its
-labels were read by eye. All five run in CI.
+labels were read by eye. The sixth checks the two curves of the CEA's 2026
+draft for bulk consumers, its frequency range and each of its constants
+against an extract of the Gazette that published the draft. Those curves
+are drawings as well, read by eye. All six run in CI.
 The two definition thresholds from Nodal Protocols Section 2.1 and the
 Energinet values are not covered by these scripts. `validate/coverage.md`
 lists every clause of the two ERCOT sections and marks it graded or out of
@@ -366,7 +402,10 @@ for q in ERCOT.open_questions:
 
 Each EirGrid code carries its own: four items out of scope, among them the
 rate of change of frequency in CC.7.4.3.1, and four open questions. Both
-lists are in [docs/EIRGRID.md](docs/EIRGRID.md).
+lists are in [docs/EIRGRID.md](docs/EIRGRID.md). `cea-2026-draft` carries
+eight items out of scope, among them the reactive current response, the
+rate of change of frequency and the phase angle, and seven open questions,
+all in [docs/CEA-2026-DRAFT.md](docs/CEA-2026-DRAFT.md).
 
 ## Verdicts
 
@@ -566,6 +605,7 @@ ridethrough/      the package
   cea_event.py    one recorded event, graded against CEA clause B2
   cea_report.py   that graded event as text, Markdown or one A4 HTML page
   eirgrid.py      EirGrid Grid Code values for demand facilities, data only
+  cea2026.py      the CEA 2026 draft values for bulk consumers, data only
   codes.py        grid codes: envelope plus obligations
   grade.py        the grader
   facility.py     the facility model
@@ -580,8 +620,9 @@ docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
 docs/CEA.md       the CEA values, how an event is graded, and the readings
 docs/EIRGRID.md   the Irish values, who each clause binds, and the readings
+docs/CEA-2026-DRAFT.md the CEA 2026 draft for bulk consumers, and the readings
 docs/GESL.md      the reader on ten records from a real plant's recorder
-tests/            1107 tests
+tests/            1400 tests
 results/          one generated scorecard per code
 examples/         a facility description, two runs, two counting cases,
                   three made-up recorded events and EirGrid's test faults

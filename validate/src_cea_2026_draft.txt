@@ -1,0 +1,56 @@
+# Extract from the Draft Central Electricity Authority (Technical Standards
+# for Connectivity to the Grid) Regulations, 2026, as published for comment
+# in the Gazette of India. The text is the Central Electricity Authority's.
+#
+# g26    Gazette of India, Extraordinary, Part III, Section 4, No. 485,
+#        New Delhi, 31 July 2026, Gazette ID CG-DL-E-04082026-275152,
+#        104 pages, downloaded from https://egazette.gov.in on
+#        8 December 2026 (search by ministry, Central Electricity Authority,
+#        July 2026)
+#        sha256 4792ec42cd0b1d45c9716bce51786221137e4777ccbcfbd63f3570a6203c8c77
+#
+# These are draft regulations. They are not in force.
+#
+# Each line starts with the document it comes from. A "P" line is a run of
+# text from the PDF's text layer, taken with `pdftotext -layout` and with
+# whitespace collapsed. "g26 P84:" means page 84 of the PDF, which is also
+# page 84 as printed in the Gazette. Only the sentences this package uses are
+# quoted. Read the Gazette itself for everything else.
+#
+# An "F" line is read by eye, because what it records has no text behind
+# it: the labels on Figures 13 and 14, which are drawings. `--pdf` cannot
+# check those lines.
+#
+# `python validate/check_cea2026.py --pdf g26 275152.pdf` checks every "P"
+# line against a copy of the PDF.
+g26 P1: CG-DL-E-04082026-275152
+g26 P1: No. 485] NEW DELHI, FRIDAY, JULY 31, 2026/SHRAVAN 9, 1948
+g26 P61: No. 12/X/STD(CONN)/GM/CEA.—The following draft regulations, which the Central Electricity Authority proposes to make in exercise of the powers conferred by clause (e) of sub-section (2) of section 177 of the Electricity Act, 2003 (36 of 2003), and in supersession of the Central Electricity Authority (Technical Standards for Connectivity to the Grid) Regulations, 2007 and amendments thereof
+g26 P61: the draft regulations shall be taken into consideration after the expiry of a period of thirty days from the date on which copies of this notification, as published in the Gazette of India, are made available to the public.
+g26 P62: These Regulations may be called the Central Electricity Authority (Technical Standards for Connectivity to the Grid) Regulations, 2026.
+g26 P62: These Regulations shall come into force on the date of their publication in the Official Gazette.
+g26 P62: (x) "Bulk consumer" means a consumer who avails supply at voltage of 33 kV or above;
+g26 P64: (xxxvi) “Inverter-Interfaced Bulk Consumer” means a bulk consumer who receives power through electronic based converters for feeding the loads;
+g26 P82: 132. The Short Circuit Ratio at the PoI where the Inverter-interfaced bulk consumer is proposed to be connected shall in general be not less than 5.
+g26 P82: 133. The Voltage-disturbance ride-through, frequency ride through and Voltage Phase-angle ride through requirements shall be applicable to Inverter-interfaced bulk consumers having capacity of 50 MW or above at PoI.
+g26 P84: 139. The inverter-interfaced bulk consumers shall be capable of operating continuously in the voltage range 0.9 p.u to 1.1 p.u at the PoI and be able to draw rated power.
+g26 P84: Step response time ≤ 30 ms Settling time ≤ 100 ms (-)2.5%/(+)10% of inverter-interfaced Settling band bulk consumer’s maximum current
+g26 P84: 143. The inverter-interfaced bulk consumer connected to the grid, shall remain connected to the grid for the duration corresponding to the under voltage at the PoI on any or all phases (symmetrical or asymmetrical under voltage conditions) as depicted by the thick line in the curve in Fig. 13
+g26 P84: Fig. 13. Low Voltage Ride Through requirements for inverter-interfaced bulk consumer
+g26 P84: Note: The relevant voltage shall be the lowest magnitude fundamental frequency phasor component of the phase-to-phase or phase-to ground voltages, whichever is less, at the PoI relative to the corresponding nominal voltage.
+g26 F84: Figure 13 corners: 0 ms, 0.15 pu | 300 ms, 0.15 pu | 3000 ms, 0.85 pu | 10000 ms, 0.90 pu
+g26 F84: Figure 13 drawing: the thick line is at 1 pu before 0 ms, falls straight down at 0 ms to 0.15 pu, runs flat to 300 ms, rises straight to 0.85 pu at 3000 ms and on to 0.90 pu at 10000 ms, and is dashed after that; the time axis is not to scale
+g26 P85: active power be restored to at least 90% of the pre-fault level within 1 second of restoration of voltage. The active power recovery time shall be adjustable within a configurable range of 1.0 to 10 seconds. 145. During LVRT condition, the inverter-interfaced bulk consumer shall have the overload (current) capability of minimum 1.1pu of the rated capacity
+g26 P85: The injection of the incremental reactive current shall also be withdrawn within 30 ms of the return of the voltage within the continuous operating range.
+g26 P85: The LVRT “K+” factor shall typically be in the range of 0 to 10.
+g26 P85: 150. The inverter-interfaced bulk consumer connected to the grid, shall remain connected to the grid for the duration corresponding to the overvoltage at the PoI, on any or all phases (symmetrical or asymmetrical overvoltage conditions) as depicted by the thick line in the curve in Fig 14
+g26 P86: Fig. 14. High Voltage ride-through requirements for inverter-interfaced bulk consumer.
+g26 F86: Figure 14 corners: 0 ms, 1.3 pu | 200 ms, 1.2 pu | 2000 ms, 1.1 pu
+g26 F86: Figure 14 drawing: the thick line starts at the voltage axis at 1.3 pu, steps straight down to 1.2 pu at 200 ms and to 1.1 pu at 2000 ms, and is dashed after that
+g26 P86: active power be restored to at least 90% of the pre-fault level within 1 second of restoration of voltage. The active power recovery time shall be adjustable within a configurable range of 1.0 to 10 seconds. 152. During HVRT condition, the inverter-interfaced bulk consumer shall have the overload (current) capability of minimum 1.1pu of the rated capacity
+g26 P86: The absorption of the incremental reactive current shall also be withdrawn within 30 ms of the return of the voltage within the continuous operating range.
+g26 P87: 157. The inverter-interfaced bulk consumers connected to the grid, shall remain connected to the grid for a series of up to 15 voltage disturbance below 0.9 p.u within any 5-minute period as per the LVRT capability: Provided that during such period inverter-interfaced bulk consumers shall remain connected for at least 06 voltage disturbance below 0.5 p.u: Provided further that during the multiple LVRT conditions, the inverter-interfaced bulk consumers shall meet the performance requirements specified in LVRT conditions.
+g26 P87: 158. While assessing multiple voltage disturbances, a fault that is re-established following operation of automatic re-close Protection Scheme shall be counted as a separate voltage disturbance.
+g26 P87: 159. The inverter-interfaced bulk consumers shall be capable of operating in the frequency range 47.5 to 52 Hz and be able to draw rated power in the frequency range of 49.5 Hz to 50.5 Hz on a continuous manner basis: Provided further that the inverter-interfaced bulk consumers shall be able to maintain its performance contained in this sub-clause even with voltage variation of up to (+/-) 5%.
+g26 P87: ROCOF) magnitude that is less than or equal to 5.0 Hz/second. ROCOF shall be the average rate of change of frequency over an averaging window of at least 0.1 second.
+g26 P87: 162. The inverter-interfaced bulk consumers shall ride through positive-sequence phase angle changes within a sub-cycle-to-cycle time frame of the applicable voltage of less than or equal to (+/-) 25 electrical degrees.

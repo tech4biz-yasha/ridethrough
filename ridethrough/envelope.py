@@ -218,6 +218,12 @@ class VoltageProfile:
 
     The floor never falls. Every code carried here draws its curve that
     way, the grader relies on it, and a profile that breaks it is refused.
+
+    `ceiling` is the same for over voltage, where a code draws one: (seconds
+    since the voltage rose above the continuous range, maximum voltage in
+    pu), held at each value until the next, with no ramp. The facility must
+    stay connected while the voltage is on or below it. The ceiling never
+    rises. A profile with no ceiling covers under voltage only, as before.
     """
 
     name: str
@@ -227,6 +233,7 @@ class VoltageProfile:
     continuous_low: float
     continuous_high: float
     ramped_from: float = float("inf")
+    ceiling: tuple[tuple[float, float], ...] = ()
 
     def __post_init__(self) -> None:
         if not self.points:
@@ -237,6 +244,41 @@ class VoltageProfile:
             raise ValueError(f"{self.name}: point times must strictly increase")
         if any(b < a for a, b in zip(values, values[1:], strict=False)):
             raise ValueError(f"{self.name}: the floor must never fall")
+        if self.ceiling:
+            times = [t for t, _ in self.ceiling]
+            values = [v for _, v in self.ceiling]
+            if times[0] != 0.0:
+                raise ValueError(f"{self.name}: the ceiling must start at 0 s")
+            if any(b <= a for a, b in zip(times, times[1:], strict=False)):
+                raise ValueError(
+                    f"{self.name}: ceiling times must strictly increase"
+                )
+            if any(b > a for a, b in zip(values, values[1:], strict=False)):
+                raise ValueError(f"{self.name}: the ceiling must never rise")
+            if values[-1] < self.continuous_high:
+                raise ValueError(
+                    f"{self.name}: the ceiling must not end below the "
+                    f"continuous range"
+                )
+
+    def ceiling_at(self, t: float) -> float:
+        """The maximum voltage allowed t seconds after the voltage rose
+        above the continuous range. Without a ceiling, the top of the
+        continuous range."""
+        if not self.ceiling or t < 0:
+            return self.continuous_high
+        level = self.ceiling[0][1]
+        for point_t, point_v in self.ceiling:
+            if t < point_t:
+                return level
+            level = point_v
+        return level
+
+    def ceiling_before(self, t: float) -> float:
+        """The ceiling that binds a voltage held until t seconds after the
+        rise: its value just before t, as `floor_before` reads the floor. A
+        rise that ends exactly where the ceiling steps down is on it."""
+        return self.ceiling_at(t - PROFILE_TIME_TOLERANCE)
 
     def floor_at(self, t: float) -> float:
         """The minimum voltage required at t seconds after fault inception."""

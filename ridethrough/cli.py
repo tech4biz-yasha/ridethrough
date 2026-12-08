@@ -34,16 +34,27 @@ from pathlib import Path
 from . import __version__, cea_report
 from .archetypes import ARCHETYPES
 from .cea_event import grade_cea_event, is_cea_event, load_cea_event
-from .codes import CODES, ERCOT
+from .codes import CODES, ERCOT, with_directed_recovery
 from .event import NOT_MET, grade_event, load_event
 from .event_report import as_html, as_markdown, as_text
 from .facility import (
     dominion_july_2024,
     rectangular_sag,
     repeated_sags,
+    sag_series,
+    sag_series_end,
     simulate,
 )
-from .grade import ERROR, NOT_REQUIRED, RIDES_THROUGH, TRIPS, Trace, grade
+from .grade import (
+    ERROR,
+    NOT_REQUIRED,
+    RIDES_THROUGH,
+    TRIPS,
+    Check,
+    Result,
+    Trace,
+    grade,
+)
 from .spec import facility_from_file
 
 EXIT_CODES = {RIDES_THROUGH: 0, TRIPS: 1, NOT_REQUIRED: 2, ERROR: 3}
@@ -63,6 +74,99 @@ SUBCOMMANDS = {
 # The sweep points are derived from whichever envelope is in play, not
 # chosen by hand. Each one is a flat sag held for exactly as long as that
 # code allows at that depth, which is the worst case it actually requires.
+
+
+def _size_rules_out(code, rated_power_w: float) -> Result | None:
+    """A not required result where `code` states a size below which its
+    ride-through part does not apply and the facility is below it, or None.
+
+    Only the commands that build a facility know its size, so only they
+    make this check. `grade` on a run file does not.
+    """
+    if code.applies_from_mw is None:
+        return None
+    megawatts = rated_power_w / 1e6
+    if megawatts >= code.applies_from_mw:
+        return None
+    result = Result(verdict=NOT_REQUIRED, required=None, code=code.name)
+    result.checks.append(
+        Check(
+            "applies",
+            None,
+            f"{code.name} applies its ride-through requirements from "
+            f"{code.applies_from_mw:g} MW at the point of interconnection, "
+            f"and this facility is {megawatts:g} MW, so nothing is graded",
+            clause=code.clause("applies", ""),
+        )
+    )
+    return result
+
+
+# The test series starts where a single sag does.
+SERIES_START_S = 0.5
+
+
+def _series_gap(code) -> float:
+    """The nominal voltage after each dip of a code's test series: its
+    longest recovery time and the series' margin beyond it."""
+    return (
+        max(point.seconds for point in code.recovery)
+        + code.dip_series.gap_beyond_recovery_seconds
+    )
+
+
+def _series_described(code) -> dict:
+    """The test series of a code's `dip_series`, for a JSON report."""
+    return {
+        "dips": [
+            {"depth_pu": d, "duration_s": t} for d, t in code.dip_series.test
+        ],
+        "gap_s": _series_gap(code),
+        "start_s": SERIES_START_S,
+    }
+
+
+def _series_text(code) -> str:
+    """The test series of a code's `dip_series`, in one line."""
+    counts: dict[tuple[float, float], int] = {}
+    for dip in code.dip_series.test:
+        counts[dip] = counts.get(dip, 0) + 1
+    parts = [f"{n} to {d:.2f} pu for {t:g} s" for (d, t), n in counts.items()]
+    shapes = parts[0] if len(parts) == 1 else (
+        ", ".join(parts[:-1]) + " and " + parts[-1]
+    )
+    return (
+        f"{len(code.dip_series.test)} dips with {_series_gap(code):g} s at "
+        f"nominal voltage after each: {shapes}"
+    )
+
+
+def _series_cell(facility, code) -> dict:
+    """Run a code's test series of dips on a facility and grade it."""
+    test, gap = code.dip_series.test, _series_gap(code)
+    traces = simulate(
+        facility,
+        sag_series(test, gap, SERIES_START_S),
+        duration_s=sag_series_end(test, gap, SERIES_START_S) + 5.0,
+    )
+    result = grade(
+        traces.voltage,
+        traces.connected,
+        traces.active_power,
+        traces.current,
+        traces.pre_disturbance_power,
+        traces.max_normal_current,
+        code=code,
+        pre_disturbance_cooling_power=traces.pre_disturbance_cooling_power,
+        cooling_tripped=traces.cooling_tripped,
+        transfer_scheme=traces.transfer_scheme,
+    )
+    return {
+        "verdict": result.verdict,
+        "trip_driver": result.trip_driver,
+        "model_trip_driver": traces.trip_driver,
+        "model_trip_time_s": traces.trip_time,
+    }
 
 
 def _trace(raw: dict, name: str) -> Trace:
@@ -149,7 +253,8 @@ def cmd_simulate(args) -> int:
         duration_s=args.total,
     )
     code = CODES[args.code]
-    result = grade(
+    skipped = _size_rules_out(code, facility.rated_power_w)
+    result = skipped or grade(
         traces.voltage,
         traces.connected,
         traces.active_power,
@@ -165,7 +270,11 @@ def cmd_simulate(args) -> int:
         f"{facility.name}, sag to {args.depth:.2f} pu "
         f"for {args.duration * 1000:.0f} ms, against {code.name}"
     )
-    payload = _payload(name, result, traces.trip_driver, traces.trip_time)
+    payload = (
+        _payload(name, result)
+        if skipped
+        else _payload(name, result, traces.trip_driver, traces.trip_time)
+    )
 
     if args.out:
         run_dict = traces.as_run(name)
@@ -181,10 +290,24 @@ def cmd_sweep(args) -> int:
     corners = code.voltage.corner_points()
     names = sorted(ARCHETYPES)
     rows = {}
+    skipped = None
     for key in names:
         facility = ARCHETYPES[key](args.rated_power)
+        skipped = _size_rules_out(code, facility.rated_power_w)
         cells = []
         for depth, duration in corners:
+            if skipped:
+                cells.append(
+                    {
+                        "depth_pu": depth,
+                        "duration_s": duration,
+                        "verdict": skipped.verdict,
+                        "trip_driver": None,
+                        "model_trip_driver": None,
+                        "model_trip_time_s": None,
+                    }
+                )
+                continue
             traces = simulate(
                 facility,
                 rectangular_sag(depth, duration, 0.5),
@@ -213,6 +336,17 @@ def cmd_sweep(args) -> int:
                 }
             )
         rows[key] = {"facility": facility.name, "cells": cells}
+        if code.dip_series is not None:
+            rows[key]["series"] = (
+                {
+                    "verdict": skipped.verdict,
+                    "trip_driver": None,
+                    "model_trip_driver": None,
+                    "model_trip_time_s": None,
+                }
+                if skipped
+                else _series_cell(facility, code)
+            )
 
     table = {
         "code": code.name,
@@ -224,6 +358,10 @@ def cmd_sweep(args) -> int:
             "Modelled, not measured. Archetypes are configurations, not sites."
         ),
     }
+    if code.dip_series is not None:
+        table["series"] = _series_described(code)
+    if skipped:
+        table["not_applicable"] = skipped.checks[0].detail
 
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -235,6 +373,8 @@ def cmd_sweep(args) -> int:
 
     short = {RIDES_THROUGH: "pass", TRIPS: "TRIP", NOT_REQUIRED: "n/r", ERROR: "err"}
     labels = [f"{d:.2f}/{t:g}s" for d, t in corners]
+    if code.dip_series is not None:
+        labels.append("series")
     widths = [max(len(label), 6) for label in labels]
     header = "  ".join(
         f"{label:>{width}s}" for label, width in zip(labels, widths, strict=True)
@@ -243,13 +383,21 @@ def cmd_sweep(args) -> int:
     print(f"{'archetype':24s}  {header}")
     print("-" * (24 + 2 + len(header)))
     for key in names:
-        cells = rows[key]["cells"]
+        cells = rows[key]["cells"] + (
+            [rows[key]["series"]] if "series" in rows[key] else []
+        )
         line = "  ".join(
             f"{short[c['verdict']]:>{width}s}"
             for c, width in zip(cells, widths, strict=True)
         )
         print(f"{key:24s}  {line}")
     print()
+    if code.dip_series is not None:
+        print(f"series: {_series_text(code)}")
+        print()
+    if skipped:
+        print(skipped.checks[0].detail)
+        print()
     print(
         f"Modelled, not measured. Each point is the longest sag {code.name} "
         f"allows at that depth."
@@ -267,7 +415,8 @@ def cmd_repeated(args) -> int:
         repeated_sags(args.depth, args.duration, args.count, args.interval, args.start),
         duration_s=span,
     )
-    result = grade(
+    skipped = _size_rules_out(code, facility.rated_power_w)
+    result = skipped or grade(
         traces.voltage,
         traces.connected,
         traces.active_power,
@@ -284,7 +433,11 @@ def cmd_repeated(args) -> int:
         f"{args.duration * 1000:.0f} ms every {args.interval:g} s, "
         f"against {code.name}"
     )
-    payload = _payload(name, result, traces.trip_driver, traces.trip_time)
+    payload = (
+        _payload(name, result)
+        if skipped
+        else _payload(name, result, traces.trip_driver, traces.trip_time)
+    )
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(traces.as_run(name), indent=2))
@@ -303,9 +456,13 @@ def cmd_reclosing(args) -> int:
     print()
     worst = 0
     for key in sorted(ARCHETYPES):
-        traces = simulate(
-            ARCHETYPES[key](args.rated_power), profile, duration_s=120.0
-        )
+        facility = ARCHETYPES[key](args.rated_power)
+        skipped = _size_rules_out(code, facility.rated_power_w)
+        if skipped:
+            print(f"  {key:24s} {skipped.verdict:14s} {skipped.checks[0].detail}")
+            worst = max(worst, EXIT_CODES[skipped.verdict])
+            continue
+        traces = simulate(facility, profile, duration_s=120.0)
         result = grade(
             traces.voltage,
             traces.connected,
@@ -350,7 +507,8 @@ def cmd_codes(args) -> int:
 
 
 def cmd_check(args) -> int:
-    """Grade one facility description against every corner of a code."""
+    """Grade one facility description against every corner of a code, and
+    against its test series of dips where it has one."""
     try:
         facility = facility_from_file(args.facility)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -358,9 +516,16 @@ def cmd_check(args) -> int:
         return EXIT_CODES[ERROR]
 
     code = CODES[args.code]
-    corners = code.voltage.corner_points()
+    if facility.directed_recovery_s is not None:
+        try:
+            code = with_directed_recovery(code, facility.directed_recovery_s)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_CODES[ERROR]
+    skipped = _size_rules_out(code, facility.rated_power_w)
+    corners = () if skipped else code.voltage.corner_points()
     cells = []
-    worst = RIDES_THROUGH
+    worst = NOT_REQUIRED if skipped else RIDES_THROUGH
     for depth, duration in corners:
         traces = simulate(
             facility,
@@ -388,6 +553,11 @@ def cmd_check(args) -> int:
         )
         if result.verdict == TRIPS:
             worst = TRIPS
+    series_cell = None
+    if code.dip_series is not None and not skipped:
+        series_cell = _series_cell(facility, code)
+        if series_cell["verdict"] == TRIPS:
+            worst = TRIPS
 
     report = {
         "facility": facility.name,
@@ -397,6 +567,13 @@ def cmd_check(args) -> int:
         "cells": cells,
         "note": "Modelled from the description supplied. Not a measurement.",
     }
+    if series_cell is not None:
+        report["series"] = {
+            **_series_described(code),
+            **series_cell,
+        }
+    if skipped:
+        report["not_applicable"] = skipped.checks[0].detail
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2))
@@ -407,6 +584,9 @@ def cmd_check(args) -> int:
     print(f"facility: {facility.name}")
     print(f"code:     {code.name}")
     print()
+    if skipped:
+        print(f"  {skipped.checks[0].detail}")
+        print()
     for cell in cells:
         mark = "pass" if cell["verdict"] == RIDES_THROUGH else cell["verdict"]
         held = f"{cell['duration_s']:g} s"
@@ -414,6 +594,17 @@ def cmd_check(args) -> int:
         if cell["model_trip_driver"]:
             line += f"   {cell['model_trip_driver']}"
         print(line)
+    if series_cell is not None:
+        mark = (
+            "pass" if series_cell["verdict"] == RIDES_THROUGH
+            else series_cell["verdict"]
+        )
+        label = f"series of {len(code.dip_series.test)} dips"
+        line = f"  {label:20s}   {mark:<13s}"
+        if series_cell["model_trip_driver"]:
+            line += f"   {series_cell['model_trip_driver']}"
+        print(line)
+        print(f"    {_series_text(code)}")
     print()
     print(f"overall: {worst}")
     return EXIT_CODES[worst]

@@ -134,6 +134,10 @@ class Facility:
     # ERCOT 2.15(3)(e): whether this facility implements a load-transfer or
     # control stabilization scheme. Declared, never inferred from a trace.
     transfer_scheme: bool = False
+    # The recovery time the facility is set to, in seconds, for a code that
+    # lets the setting be adjusted, such as the CEA 2026 draft.
+    # None means the code's own time. A design fact, never inferred.
+    directed_recovery_s: float | None = None
     notes: str = ""
 
     @property
@@ -233,6 +237,74 @@ def reclosing_sequence(
         return 1.0
 
     return profile
+
+
+_MICROSECONDS_PER_SECOND = 1_000_000
+
+
+def _microseconds(seconds: float) -> int:
+    return round(seconds * _MICROSECONDS_PER_SECOND)
+
+
+def _sag_edges(
+    sags: tuple[tuple[float, float], ...],
+    gap_s: float,
+    start_s: float,
+) -> list[tuple[int, int, float]]:
+    """(start, end, depth) of each sag of `sag_series`, in whole
+    microseconds.
+
+    Each edge is counted on from the one before it in integers, so every
+    sag lasts exactly its duration however many sags come before it.
+    Added up in seconds instead, a sum can round to just below or just
+    above a time step, and a sag then lasts one step more or less than
+    asked.
+    """
+    if not sags:
+        raise ValueError("give at least one sag")
+    edges = []
+    begin = _microseconds(start_s)
+    gap = _microseconds(gap_s)
+    for depth, duration in sags:
+        end = begin + _microseconds(duration)
+        edges.append((begin, end, depth))
+        begin = end + gap
+    return edges
+
+
+def sag_series(
+    sags: tuple[tuple[float, float], ...],
+    gap_s: float,
+    start_s: float = 0.5,
+):
+    """Sags of different depths and lengths, one after another.
+
+    `sags` is (depth in pu, duration in seconds) pairs in order. Each sag
+    is followed by `gap_s` seconds of nominal voltage before the next.
+    Every start and end falls on a whole microsecond, and a time is read
+    to the nearest microsecond. At a time step of a whole number of
+    microseconds, a sag lasting a whole number of steps then covers
+    exactly that many steps, wherever it falls in the series.
+    """
+    edges = _sag_edges(sags, gap_s, start_s)
+
+    def profile(t: float) -> float:
+        now = round(t * _MICROSECONDS_PER_SECOND)
+        for low, high, depth in edges:
+            if low <= now < high:
+                return depth
+        return 1.0
+
+    return profile
+
+
+def sag_series_end(
+    sags: tuple[tuple[float, float], ...],
+    gap_s: float,
+    start_s: float = 0.5,
+) -> float:
+    """When the last sag of `sag_series` ends."""
+    return _sag_edges(sags, gap_s, start_s)[-1][1] / _MICROSECONDS_PER_SECOND
 
 
 def dominion_july_2024(depth_pu: float = 0.683, duration_s: float = 0.075):

@@ -2,6 +2,7 @@
 
 from .archetypes import ARCHETYPES
 from .codes import (
+    CEA_2026_DRAFT,
     CODES,
     EIRGRID_110,
     EIRGRID_220,
@@ -12,6 +13,7 @@ from .codes import (
     GridCode,
     RecoveryPoint,
     TransferPath,
+    with_directed_recovery,
 )
 from .envelope import (
     ENERGINET_UV_FRT,
@@ -56,6 +58,7 @@ __version__ = "0.9.0"
 __all__ = [
     "ARCHETYPES",
     "Band",
+    "CEA_2026_DRAFT",
     "CODES",
     "EIRGRID_110",
     "EIRGRID_220",
@@ -66,6 +69,7 @@ __all__ = [
     "ERCOT_2028",
     "GridCode",
     "TransferPath",
+    "with_directed_recovery",
     "grade_frequency",
     "RecoveryPoint",
     "VoltageProfile",
