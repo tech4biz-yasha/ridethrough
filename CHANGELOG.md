@@ -7,7 +7,12 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
-## Unreleased
+## 0.8.1 (2026-12-08)
+
+One correction to the PRC-029-2 event grading: frequency now frees a
+plant only while it is outside its zone, as voltage has since 0.8.0. No
+ERCOT, Energinet, PRC-029-2 or CEA value changed, and nothing in the
+grading of loads changed.
 
 - Corrected in the PRC-029-2 event grading: in 0.8.0, once frequency had
   left its zone, ride-through stayed not required to the end of the
