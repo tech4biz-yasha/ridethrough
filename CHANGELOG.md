@@ -7,7 +7,13 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
-## Unreleased
+## 0.9.0 (2026-12-08)
+
+Ireland: three new codes from EirGrid's Grid Code, as modified by MPID
+345, with their values checked against the published text. Three
+corrections to the grading those codes share with ERCOT and Energinet,
+each set out below. No ERCOT, Energinet, PRC-029-2 or CEA value changed,
+and no verdict in the published scorecards changed.
 
 - Ireland: three new codes, `eirgrid-110`, `eirgrid-220` and
   `eirgrid-400`, from the EirGrid Grid Code, Version 18, issue date

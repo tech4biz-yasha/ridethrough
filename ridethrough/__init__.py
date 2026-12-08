@@ -51,7 +51,7 @@ from .grade import (
 )
 from .spec import facility_from_dict, facility_from_file
 
-__version__ = "0.8.1"
+__version__ = "0.9.0"
 
 __all__ = [
     "ARCHETYPES",

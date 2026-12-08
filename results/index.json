@@ -1,6 +1,9 @@
 {
-  "generated_by": "ridethrough 0.8.1",
+  "generated_by": "ridethrough 0.9.0",
   "scorecards": {
+    "eirgrid-110": "results/scorecard-eirgrid-110.json",
+    "eirgrid-220": "results/scorecard-eirgrid-220.json",
+    "eirgrid-400": "results/scorecard-eirgrid-400.json",
     "energinet": "results/scorecard-energinet.json",
     "ercot": "results/scorecard-ercot.json",
     "ercot-2028": "results/scorecard-ercot-2028.json"

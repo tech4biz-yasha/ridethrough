@@ -592,10 +592,11 @@ python -m pytest -q
 ## Cite
 
 Khandelwal, Yasha. *ridethrough: an open grader for data centre
-voltage ride-through claims*, version 0.8.1, 2026.
-DOI [10.5281/zenodo.24961408](https://doi.org/10.5281/zenodo.24961408)
+voltage ride-through claims*, version 0.9.0, 2026.
 
-Version 0.8.0 is archived at DOI
+Version 0.8.1 is archived at DOI
+[10.5281/zenodo.24961408](https://doi.org/10.5281/zenodo.24961408),
+version 0.8.0 at DOI
 [10.5281/zenodo.24891347](https://doi.org/10.5281/zenodo.24891347),
 version 0.7.0 at DOI
 [10.5281/zenodo.24780520](https://doi.org/10.5281/zenodo.24780520),

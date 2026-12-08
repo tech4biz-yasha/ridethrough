@@ -13,7 +13,7 @@
     },
     {
       "depth_pu": 0.0,
-      "duration_s": 0.149
+      "duration_s": 0.15
     }
   ],
   "rows": {
@@ -38,7 +38,7 @@
         },
         {
           "depth_pu": 0.0,
-          "duration_s": 0.149,
+          "duration_s": 0.15,
           "verdict": "trips",
           "trip_driver": "power recovery to 80%",
           "model_trip_driver": "server PSU undervoltage lockout",
@@ -67,7 +67,7 @@
         },
         {
           "depth_pu": 0.0,
-          "duration_s": 0.149,
+          "duration_s": 0.15,
           "verdict": "trips",
           "trip_driver": "stays connected",
           "model_trip_driver": "server PSU undervoltage lockout",
@@ -96,7 +96,7 @@
         },
         {
           "depth_pu": 0.0,
-          "duration_s": 0.149,
+          "duration_s": 0.15,
           "verdict": "trips",
           "trip_driver": "power recovery to 80%",
           "model_trip_driver": "UPS DC bus collapse",
@@ -125,7 +125,7 @@
         },
         {
           "depth_pu": 0.0,
-          "duration_s": 0.149,
+          "duration_s": 0.15,
           "verdict": "trips",
           "trip_driver": "overshoot within 5 s recovery",
           "model_trip_driver": null,
@@ -154,7 +154,7 @@
         },
         {
           "depth_pu": 0.0,
-          "duration_s": 0.149,
+          "duration_s": 0.15,
           "verdict": "trips",
           "trip_driver": "overshoot within 5 s recovery",
           "model_trip_driver": null,
@@ -183,7 +183,7 @@
         },
         {
           "depth_pu": 0.0,
-          "duration_s": 0.149,
+          "duration_s": 0.15,
           "verdict": "trips",
           "trip_driver": "overshoot within 5 s recovery",
           "model_trip_driver": null,

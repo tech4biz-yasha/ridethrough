@@ -1,0 +1,144 @@
+{
+  "code": "EirGrid Grid Code MPID 345, 400 kV",
+  "envelope": "EirGrid Figure CC.7.4.3.2, 400 kV system",
+  "source": "EirGrid Grid Code, Version 18, issue date 27 October 2026, clauses CC.7.4.2 and CC.7.4.3, as modified by MPID 345, approved by the CRU in decision paper CRU2026145 of 22 September 2026, 400 kV system",
+  "points": [
+    {
+      "depth_pu": 0.5,
+      "duration_s": 0.45
+    },
+    {
+      "depth_pu": 0.0,
+      "duration_s": 0.15
+    }
+  ],
+  "rows": {
+    "no-ups": {
+      "facility": "no UPS",
+      "cells": [
+        {
+          "depth_pu": 0.5,
+          "duration_s": 0.45,
+          "verdict": "trips",
+          "trip_driver": "power recovery",
+          "model_trip_driver": "server PSU undervoltage lockout",
+          "model_trip_time_s": 0.5399
+        },
+        {
+          "depth_pu": 0.0,
+          "duration_s": 0.15,
+          "verdict": "trips",
+          "trip_driver": "power recovery",
+          "model_trip_driver": "server PSU undervoltage lockout",
+          "model_trip_time_s": 0.5099
+        }
+      ]
+    },
+    "no-ups-relay": {
+      "facility": "no UPS, undervoltage relay at 0.85 pu",
+      "cells": [
+        {
+          "depth_pu": 0.5,
+          "duration_s": 0.45,
+          "verdict": "trips",
+          "trip_driver": "stays connected",
+          "model_trip_driver": "server PSU undervoltage lockout",
+          "model_trip_time_s": 0.5399
+        },
+        {
+          "depth_pu": 0.0,
+          "duration_s": 0.15,
+          "verdict": "trips",
+          "trip_driver": "stays connected",
+          "model_trip_driver": "server PSU undervoltage lockout",
+          "model_trip_time_s": 0.5099
+        }
+      ]
+    },
+    "ups": {
+      "facility": "double conversion UPS, no battery",
+      "cells": [
+        {
+          "depth_pu": 0.5,
+          "duration_s": 0.45,
+          "verdict": "trips",
+          "trip_driver": "power recovery",
+          "model_trip_driver": "UPS DC bus collapse",
+          "model_trip_time_s": 0.625
+        },
+        {
+          "depth_pu": 0.0,
+          "duration_s": 0.15,
+          "verdict": "trips",
+          "trip_driver": "power recovery",
+          "model_trip_driver": "UPS DC bus collapse",
+          "model_trip_time_s": 0.55
+        }
+      ]
+    },
+    "ups-battery": {
+      "facility": "double conversion UPS with battery",
+      "cells": [
+        {
+          "depth_pu": 0.5,
+          "duration_s": 0.45,
+          "verdict": "rides through",
+          "trip_driver": null,
+          "model_trip_driver": null,
+          "model_trip_time_s": null
+        },
+        {
+          "depth_pu": 0.0,
+          "duration_s": 0.15,
+          "verdict": "rides through",
+          "trip_driver": null,
+          "model_trip_driver": null,
+          "model_trip_time_s": null
+        }
+      ]
+    },
+    "ups-battery-reduction": {
+      "facility": "UPS with battery and proportional load reduction",
+      "cells": [
+        {
+          "depth_pu": 0.5,
+          "duration_s": 0.45,
+          "verdict": "rides through",
+          "trip_driver": null,
+          "model_trip_driver": null,
+          "model_trip_time_s": null
+        },
+        {
+          "depth_pu": 0.0,
+          "duration_s": 0.15,
+          "verdict": "rides through",
+          "trip_driver": null,
+          "model_trip_driver": null,
+          "model_trip_time_s": null
+        }
+      ]
+    },
+    "ups-sag-counter": {
+      "facility": "UPS with battery and a four-sag transfer scheme",
+      "cells": [
+        {
+          "depth_pu": 0.5,
+          "duration_s": 0.45,
+          "verdict": "rides through",
+          "trip_driver": null,
+          "model_trip_driver": null,
+          "model_trip_time_s": null
+        },
+        {
+          "depth_pu": 0.0,
+          "duration_s": 0.15,
+          "verdict": "rides through",
+          "trip_driver": null,
+          "model_trip_driver": null,
+          "model_trip_time_s": null
+        }
+      ]
+    }
+  },
+  "note": "Modelled, not measured. Archetypes are configurations, not sites."
+}
