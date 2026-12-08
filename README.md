@@ -272,8 +272,11 @@ file states, how each clause is judged and the readings behind that are in
 [docs/EVENTS.md](docs/EVENTS.md).
 
 The reader and the grading have been tested on made-up events with known
-answers, and the reader against an independent COMTRADE library. Neither
-has yet been run on a record from a real plant.
+answers, and the reader against an independent COMTRADE library. The
+reader has also been run on ten records from one real plant's recorder, in
+a public library, and compared with the PMU values the same device
+recorded: [docs/GESL.md](docs/GESL.md). The grading has not yet been run on
+a record from a real plant.
 
 ## Wind and solar plants in India: the CEA regulations
 
@@ -536,7 +539,9 @@ unbalanced faults or the auto-reclosing case EirGrid's study guide asks
 for.
 
 The archetypes are configurations, not sites. Nothing in this repository is a
-measurement of any real facility.
+measurement of any real facility. `docs/GESL.md` compares the reader with a
+device's own values on public records, and says nothing about how that
+plant performed.
 
 Not yet covered from the sources: Energinet's LFSM-U requirement in
 Section 13 and its phase jump requirement in Section 9.
@@ -575,7 +580,8 @@ docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
 docs/CEA.md       the CEA values, how an event is graded, and the readings
 docs/EIRGRID.md   the Irish values, who each clause binds, and the readings
-tests/            1090 tests
+docs/GESL.md      the reader on ten records from a real plant's recorder
+tests/            1107 tests
 results/          one generated scorecard per code
 examples/         a facility description, two runs, two counting cases,
                   three made-up recorded events and EirGrid's test faults

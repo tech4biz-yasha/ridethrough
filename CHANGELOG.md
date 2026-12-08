@@ -10,7 +10,8 @@
 ## Unreleased
 
 Two changes to reading recorder files, both found on exports of real
-records. A record that could be measured before gives the same numbers.
+records, and a comparison of the reader with a real device's own values. A
+record that could be measured before gives the same numbers.
 
 - The CSV readers leave out rows at the end of a file that have no time,
   and warn how many. Such rows come where an export puts two devices side
@@ -30,8 +31,17 @@ records. A record that could be measured before gives the same numbers.
   refused.
   `average_rate` and `UNEVEN_STEP_LIMIT` are new in `ridethrough.recording`.
 - `docs/RECORDINGS.md` has two new sections on these, and
-  `tests/test_recording_exports.py` checks both on made-up files. The
-  README test count now reads 1090.
+  `tests/test_recording_exports.py` checks both on made-up files.
+- `docs/GESL.md` runs the reader on ten public point-on-wave records from
+  one plant's recorder, records 6101 to 6110 of Provider 12 in the Grid
+  Event Signature Library, and compares it with the PMU values the same
+  device recorded. On steady frames ridethrough's voltage is within 0.0039
+  per unit of the device's. `validate/compare_gesl.py` reruns the
+  comparison on your own download, and is not run in CI because the data
+  is not in this repository. `tests/test_compare_gesl.py` runs it on
+  made-up records. `docs/RECORDINGS.md`, `docs/METHOD.md` and the README
+  now say the reader has been run on a real plant's records. The grading
+  still has not. The README test count now reads 1107.
 
 ## 0.9.0 (2026-12-08)
 

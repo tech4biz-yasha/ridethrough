@@ -24,6 +24,13 @@ values are absent. The two definition thresholds from Nodal Protocols Section
 `coverage.md` lists every clause of both sections and marks it graded,
 declared out of scope, or a gap.
 
+`compare_gesl.py` is not a check against a rule, and CI does not run it.
+It runs the recorder file reader on point-on-wave records from the Grid
+Event Signature Library and compares the result with the PMU values the
+same device recorded. GESL data is not kept here, so it needs your own
+download. Which records, how to get them and what the script printed are
+in `docs/GESL.md`.
+
 `src_prc_029_2.txt` is an extract of NERC Reliability Standard PRC-029-2:
 its three tables and a selection of its sentences, each with its page
 number. `check_prc029.py` parses the tables out of it, works out from the

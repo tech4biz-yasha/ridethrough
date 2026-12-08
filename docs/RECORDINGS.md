@@ -307,9 +307,12 @@ divided by 65,534.
    in two shapes: a CSV that ends with rows carrying no time, and records
    whose time steps follow the grid frequency, as CSV and as COMTRADE.
 
-The reader has not yet been run on files from a plant's own recorders.
-Until it has, treat a file from a recorder model it has not seen as
-unproven, and compare a few values against the recorder vendor's viewer.
+The reader has been run on ten point-on-wave records from one plant's own
+recorder, from the Grid Event Signature Library, and compared with the PMU
+values the same device recorded. That comparison and its limits are in
+[GESL.md](GESL.md). It is one recorder model. Treat a file from a recorder
+model the reader has not seen as unproven, and compare a few values against
+the recorder vendor's viewer.
 
 ## What is not corrected
 

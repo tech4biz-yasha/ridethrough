@@ -311,7 +311,9 @@ It does not perform converter model validation against hardware.
 It does not issue compliance approval. It produces evidence.
 
 The archetypes are configurations, not sites. Nothing in this repository is
-a measurement of any real facility.
+a measurement of any real facility. `docs/GESL.md` compares the reader with
+a device's own values on public records, and says nothing about how that
+plant performed.
 
 ---
 
