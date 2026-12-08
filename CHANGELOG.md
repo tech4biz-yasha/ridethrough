@@ -7,6 +7,32 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
+## Unreleased
+
+Two changes to reading recorder files, both found on exports of real
+records. A record that could be measured before gives the same numbers.
+
+- The CSV readers leave out rows at the end of a file that have no time,
+  and warn how many. Such rows come where an export puts two devices side
+  by side and one device's columns run on after the time column stops.
+  Before, the read stopped on them. A row with no time before the last
+  timed row, or a timed row with no value in a column asked for, still
+  stops the read, and now names the line and the column.
+- A record whose time steps are uneven can be measured where every step is
+  within 5% of the average step, as with a recorder that takes a set number
+  of samples in each measured cycle. A cycle is counted at the average
+  rate, and each sample is fitted at its own time. Before, `phasors` and
+  `real_power` refused any record without one sample rate. Such a record
+  still has no `sample_rate`, `write_comtrade` still refuses it,
+  `read_csv` and `read_comtrade` warn when they return it, and the event
+  report gives the rate as an average. A missing sample, or a change of
+  sample rate that puts a step more than 5% from the average, is still
+  refused.
+  `average_rate` and `UNEVEN_STEP_LIMIT` are new in `ridethrough.recording`.
+- `docs/RECORDINGS.md` has two new sections on these, and
+  `tests/test_recording_exports.py` checks both on made-up files. The
+  README test count now reads 1090.
+
 ## 0.9.0 (2026-12-08)
 
 Ireland: three new codes from EirGrid's Grid Code, as modified by MPID

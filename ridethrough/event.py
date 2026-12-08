@@ -492,8 +492,12 @@ def measure(recording: rec.Recording, *, voltages: Sequence[str],
                                               if recording.device else ""))]
     if recording.start is not None:
         described.append(("First sample", recording.start.isoformat(sep=" ")))
-    described.append(("Length", f"{recording.duration:.3f} s at "
-                                f"{recording.sample_rate:g} samples a second"))
+    if recording.sample_rate is not None:
+        rate = f"{recording.sample_rate:g} samples a second"
+    else:
+        rate = (f"an average of {rec.average_rate(recording.times):g} samples a "
+                "second, with uneven steps")
+    described.append(("Length", f"{recording.duration:.3f} s at {rate}"))
     return Quantities(
         low=low, high=high, sequence=sequence, frequency=frequency,
         frequency_cycles=frequency_cycles, angle=rec.angle_degrees(turning),

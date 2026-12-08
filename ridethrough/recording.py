@@ -39,6 +39,9 @@ _ALPHA = cmath.exp(2j * math.pi / 3.0)
 _VOLTS = {"V": 1.0, "v": 1.0, "kV": 1e3, "KV": 1e3, "kv": 1e3, "MV": 1e6,
           "mV": 1e-3}
 _AMPS = {"A": 1.0, "a": 1.0, "kA": 1e3, "KA": 1e3, "ka": 1e3, "mA": 1e-3}
+# How far a time step may lie from the average step, as a share of it, for a
+# record without one sample rate to be measured at its average rate.
+UNEVEN_STEP_LIMIT = 0.05
 _TIME_CODE = re.compile(r"^([+-]?)(\d{1,2})(?:[hH](\d{1,2}))?$")
 _END_OF_FILE = "\x1a"
 
@@ -68,7 +71,10 @@ class Recording:
     `times` are seconds from the first sample. `start` is the clock time of
     the first sample as the file writes it, and `utc_offset` is how far that
     clock is ahead of UTC where the file says so. `sample_rate` is set only
-    when the whole record has one rate.
+    when the whole record has one rate. A record without one rate can still
+    be measured where every time step lies within UNEVEN_STEP_LIMIT of the
+    average step: a cycle is then counted at the average rate, and each
+    sample is fitted at its own time.
     """
 
     name: str
@@ -271,6 +277,7 @@ def _read_comtrade(cfg, dat, lines, primary, nominal_frequency) -> Recording:
         unit = 1e-9 if digits > 6 else 1e-6
         times = [(s - stamps[0]) * multiplier * unit for s in stamps]
         one_rate = _uniform_rate(times)
+    _say_if_uneven(dat, times, one_rate, stacklevel=3)
 
     channels = []
     for k, (name, phase, unit, a, b, scale) in enumerate(analog):
@@ -439,14 +446,69 @@ def _uniform_rate(times: Sequence[float]) -> float | None:
     return (len(times) - 1) / (times[-1] - times[0])
 
 
-def _rows(path: Path, columns: Sequence[str]) -> list[dict]:
+def average_rate(times: Sequence[float]) -> float | None:
+    """The average number of samples a second, where every step between
+    samples lies within UNEVEN_STEP_LIMIT of the average step.
+
+    None where any step lies further from it, so a missing sample, a step
+    back in time or a change of sample rate gives None.
+    """
+    if len(times) < 2 or times[-1] <= times[0]:
+        return None
+    step = (times[-1] - times[0]) / (len(times) - 1)
+    for a, b in zip(times, times[1:], strict=False):
+        if abs(b - a - step) > UNEVEN_STEP_LIMIT * step:
+            return None
+    return (len(times) - 1) / (times[-1] - times[0])
+
+
+def _say_if_uneven(source, times: Sequence[float], one_rate: float | None, *,
+                   stacklevel: int) -> None:
+    if one_rate is not None:
+        return
+    rate = average_rate(times)
+    if rate is None:
+        return
+    step = 1.0 / rate
+    worst = max(abs(b - a - step) for a, b in zip(times, times[1:], strict=False))
+    spread = f"up to {worst / step:.1%}" if worst / step >= 0.001 else (
+        "less than 0.1%")
+    warnings.warn(f"{source}: the time steps are uneven, {spread} from the average "
+                  f"of {rate:g} samples a second; measurements count a cycle at "
+                  "that average", stacklevel=stacklevel + 1)
+
+
+def _blank(row: dict, column: str) -> bool:
+    return not (row.get(column) or "").strip()
+
+
+def _rows(path: Path, time: str, columns: Sequence[str]) -> list[dict]:
     with path.open(newline="", encoding="utf-8-sig") as handle:
-        rows = list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        rows, lines = [], []
+        for row in reader:
+            rows.append(row)
+            lines.append(reader.line_num)
     if len(rows) < 2:
         raise ValueError(f"{path} holds fewer than two rows of data")
-    for column in columns:
+    for column in (time, *columns):
         if column not in rows[0]:
             raise KeyError(f"{path} has no column {column!r}")
+    timed = len(rows)
+    while timed and _blank(rows[timed - 1], time):
+        timed -= 1
+    if timed < len(rows):
+        dropped = len(rows) - timed
+        warnings.warn(f"{path}: left out {dropped} row{'s' if dropped != 1 else ''} "
+                      "at the end with no time", stacklevel=3)
+        rows, lines = rows[:timed], lines[:timed]
+    if len(rows) < 2:
+        raise ValueError(f"{path} holds fewer than two rows of data")
+    for row, line in zip(rows, lines, strict=True):
+        for column in (time, *columns):
+            if _blank(row, column):
+                raise ValueError(f"{path} line {line} has no value in column "
+                                 f"{column!r}")
     return rows
 
 
@@ -459,11 +521,17 @@ def read_csv(path, *, time: str, channels: Mapping[str, str] | Sequence[str],
     column is in seconds, so 0.001 for milliseconds. `channels` maps the
     channel names you want to the column names in the file, or is a list of
     column names to use as they are. `units` gives each channel its unit.
+
+    Rows at the end with no time are left out, with a warning. A row with no
+    time before that, or with no value in a column asked for, stops the read
+    and names the line. Where the time steps are uneven but within
+    UNEVEN_STEP_LIMIT of the average step, the record has no `sample_rate`,
+    can still be measured, and a warning says so.
     """
     path = Path(path)
     wanted = dict(channels) if isinstance(channels, Mapping) else {
         c: c for c in channels}
-    rows = _rows(path, [time, *wanted.values()])
+    rows = _rows(path, time, list(wanted.values()))
     stamps = [float(r[time]) * time_scale for r in rows]
     times = tuple(s - stamps[0] for s in stamps)
     units = dict(units or {})
@@ -471,17 +539,22 @@ def read_csv(path, *, time: str, channels: Mapping[str, str] | Sequence[str],
         Channel(name, tuple(float(r[column]) for r in rows), units.get(name, ""))
         for name, column in wanted.items()
     )
+    one_rate = _uniform_rate(times)
+    _say_if_uneven(path, times, one_rate, stacklevel=2)
     return Recording(name=path.stem, times=times, channels=made,
                      nominal_frequency=nominal_frequency,
-                     sample_rate=_uniform_rate(times), start=start)
+                     sample_rate=one_rate, start=start)
 
 
 def read_trace_csv(path, *, time: str, value: str, time_scale: float = 1.0,
                    value_scale: float = 1.0) -> Trace:
     """Read one quantity that is already computed, such as RMS voltage or
-    megawatts, from a CSV file with a header row."""
+    megawatts, from a CSV file with a header row.
+
+    Rows are treated as `read_csv` treats them.
+    """
     path = Path(path)
-    rows = _rows(path, [time, value])
+    rows = _rows(path, time, [value])
     stamps = [float(r[time]) * time_scale for r in rows]
     return Trace([s - stamps[0] for s in stamps],
                  [float(r[value]) * value_scale for r in rows])
@@ -505,12 +578,17 @@ class Phasors:
 
 
 def _window(recording: Recording, at_frequency: float | None = None) -> int:
-    if recording.sample_rate is None:
-        raise ValueError("this needs a record with one sample rate")
+    rate = recording.sample_rate
+    if rate is None:
+        rate = average_rate(recording.times)
+    if rate is None:
+        raise ValueError("this needs a record with one sample rate, or with "
+                         f"every time step within {UNEVEN_STEP_LIMIT:.0%} of the "
+                         "average step")
     fitted = at_frequency or recording.nominal_frequency
     if fitted <= 0:
         raise ValueError("the frequency must be positive")
-    per_cycle = round(recording.sample_rate / fitted)
+    per_cycle = round(rate / fitted)
     if per_cycle < 8:
         raise ValueError("this needs at least 8 samples per cycle")
     if len(recording.times) < per_cycle:

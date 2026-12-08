@@ -193,6 +193,38 @@ it says otherwise, it is for a 60 Hz record at 3,840 samples a second.
    is the frequency worked out from it. The module does not blank those
    values. Check the positive sequence RMS over the same period.
 
+## Records whose time steps are uneven
+
+Every figure below is pinned by a test in `tests/test_recording_exports.py`.
+
+1. `sample_rate` is set only when every step in a record is the same. It
+   stays empty for a record whose steps are uneven, and `write_comtrade`
+   refuses such a record rather than respace its samples.
+2. `phasors`, `real_power` and everything built on them still measure such
+   a record where every step is within 5% of the average step
+   (`UNEVEN_STEP_LIMIT`). A cycle is counted at the average rate, rounded
+   to whole samples, and each sample is fitted at its own time.
+   `average_rate` gives that average. A missing sample, a step back in time
+   or a change of sample rate puts a step further out than 5%, and
+   measuring stops and says so.
+3. A recorder may take a set number of samples in each measured cycle, so
+   that its steps follow the grid frequency. 5% covers 57 to 63 Hz on a
+   60 Hz system and 47.5 to 52.5 Hz on a 50 Hz system.
+4. A 60 Hz wave sampled with steps up to about 3% off the average reads its
+   RMS exactly, as it would with even steps.
+5. A made-up recorder that takes 16 samples in each measured cycle, on a
+   grid that goes from 60 Hz to 61.5 Hz, reads 61.500 Hz over six cycles
+   and reads its Real Power exactly. Each phase, fitted at 60 Hz over one
+   61.5 Hz cycle, swings by about 1.25% either way, as item 4 of the
+   previous section describes for any record away from nominal. The
+   positive sequence does not swing, and reads 0.001% high.
+6. Real Power is the mean of the last cycle's samples, each counted once
+   whatever its step. For a recorder that takes 16 samples in each measured
+   cycle, those 16 samples cover one measured cycle.
+7. `read_csv` and `read_comtrade` warn when they return such a record, and
+   give the largest step's distance from the average. The event report gives the rate as an
+   average and says the steps are uneven.
+
 ## What the COMTRADE reader does
 
 1. A configuration with no revision year on its first line, or with 1991
@@ -228,13 +260,31 @@ it says otherwise, it is for a 60 Hz record at 3,840 samples a second.
    data has the wrong number of fields.
 9. Channel skew is not applied. The sample rate in the configuration is
    taken as correct where it is given. A file with more than one sample
-   rate is read, with the right times, but `phasors` and `real_power` need
-   one rate and say so.
+   rate is read, with the right times. `phasors` and `real_power` measure
+   it only where every time step is within 5% of the average step, as set
+   out under uneven time steps above, and otherwise say so.
 
 `write_comtrade` exists so that tests and examples can go through the same
 file format a recorder writes. It writes 16 bits a sample, so a value read
 back can differ from the one written by up to the channel's largest value
 divided by 65,534.
+
+## What the CSV readers do
+
+1. The first row names the columns. Times are counted from the first row
+   that is kept.
+2. Rows at the end of the file with no time are left out, and the reader
+   warns how many. This happens where an export puts two devices side by
+   side and one device's columns run on after the time column stops. Those
+   rows cannot be placed in time.
+3. A row with no time before the last timed row, or a timed row with no
+   value in a column asked for, stops the read and names the line and the
+   column. Line numbers count the lines of the file, blank lines included.
+   A row with fewer cells than the header has no value in the columns it is
+   short of.
+4. Columns not asked for are not looked at, so they may be empty.
+5. `read_csv` sets `sample_rate` only where every step is the same, as set
+   out under uneven time steps above.
 
 ## How the reader was checked
 
@@ -253,6 +303,9 @@ divided by 65,534.
    were also run over the eight pairings of configuration and data files in
    the test folder of that package's GitHub repository, with `comtrade`
    0.3.2, and returned the same values for each.
+5. `tests/test_recording_exports.py` checks both readers on made-up files
+   in two shapes: a CSV that ends with rows carrying no time, and records
+   whose time steps follow the grid frequency, as CSV and as COMTRADE.
 
 The reader has not yet been run on files from a plant's own recorders.
 Until it has, treat a file from a recorder model it has not seen as

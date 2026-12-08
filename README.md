@@ -575,7 +575,7 @@ docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
 docs/CEA.md       the CEA values, how an event is graded, and the readings
 docs/EIRGRID.md   the Irish values, who each clause binds, and the readings
-tests/            1059 tests
+tests/            1090 tests
 results/          one generated scorecard per code
 examples/         a facility description, two runs, two counting cases,
                   three made-up recorded events and EirGrid's test faults
