@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/tech4biz-yasha/ridethrough/actions/workflows/ci.yml/badge.svg)](https://github.com/tech4biz-yasha/ridethrough/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24961408.svg)](https://doi.org/10.5281/zenodo.24961408)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24965916.svg)](https://doi.org/10.5281/zenodo.24965916)
 
 An open grader for data centre voltage ride-through claims.
 
@@ -593,6 +593,7 @@ python -m pytest -q
 
 Khandelwal, Yasha. *ridethrough: an open grader for data centre
 voltage ride-through claims*, version 0.9.0, 2026.
+DOI [10.5281/zenodo.24965916](https://doi.org/10.5281/zenodo.24965916)
 
 Version 0.8.1 is archived at DOI
 [10.5281/zenodo.24961408](https://doi.org/10.5281/zenodo.24961408),
