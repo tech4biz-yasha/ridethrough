@@ -200,8 +200,8 @@ def test_energinet_corners_come_from_the_curve():
     corners = ENERGINET_UV_FRT.corner_points()
     depths = [d for d, _ in corners]
     assert 0.0 in depths and 0.35 in depths
-    assert dict(corners)[0.0] == pytest.approx(0.149, abs=2e-3)
-    assert dict(corners)[0.35] == pytest.approx(0.55, abs=2e-3)
+    assert dict(corners)[0.0] == 0.15
+    assert dict(corners)[0.35] == 0.55
 
 
 def test_every_code_grades_every_archetype():

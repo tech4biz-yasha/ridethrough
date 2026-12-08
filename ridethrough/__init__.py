@@ -3,6 +3,9 @@
 from .archetypes import ARCHETYPES
 from .codes import (
     CODES,
+    EIRGRID_110,
+    EIRGRID_220,
+    EIRGRID_400,
     ENERGINET,
     ERCOT,
     ERCOT_2028,
@@ -54,6 +57,9 @@ __all__ = [
     "ARCHETYPES",
     "Band",
     "CODES",
+    "EIRGRID_110",
+    "EIRGRID_220",
+    "EIRGRID_400",
     "ENERGINET",
     "ENERGINET_UV_FRT",
     "ERCOT",

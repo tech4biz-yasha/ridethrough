@@ -29,3 +29,19 @@ X  (5)       keep consuming, and "should" stay within 10% of pre-disturbance
 X  (6)       frequency transfer route, 90% within 2 s
 S  (4),(7),(8),(9)  not obligations, or settings, or process
 S  (1),(2)   exemption criteria
+
+# Clause coverage, EirGrid Grid Code Version 18, CC.7.4.2 and CC.7.4.3
+
+## CC.7.4.3, added by MPID 345, all transmission-connected Demand Facilities
+G  CC.7.4.3.2  remain connected on or above Figure CC.7.4.3.2
+G  CC.7.4.3.2  90% of prefault Active Power Demand within 500 ms of voltage recovering to 90%
+S  CC.7.4.3.2  post fault ramp up rate, agreed with the TSO - no value given
+S  CC.7.4.3.1  RoCoF up to 1 Hz/s over a rolling 500 ms
+
+## CC.7.4.2, DCC Units
+G  CC.7.4.2.1  Table CC.7.4.2.1, remain synchronised and operate
+G  CC.7.4.2.2  continuous voltage ranges, as the edges of the envelope
+S  CC.7.4.2.3  coordinate controls, protection and settings with the TSO - process
+
+## CRU2026145
+S  Compliance and Derogation Framework - process

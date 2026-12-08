@@ -1,0 +1,96 @@
+# Extract from four documents on EirGrid's ride-through rules for demand
+# facilities in Ireland. The text is EirGrid's and the Commission for
+# Regulation of Utilities'. Each was downloaded on 8 December 2026.
+#
+# gc18   EirGrid Grid Code, Version 18, issue date 27 October 2026, 498 pages,
+#        linked as the most up-to-date Grid Code from
+#        https://www.eirgrid.ie/grid/grid-codes-and-compliance/grid-code
+#        at https://cms.eirgrid.ie/sites/default/files/publications/GridCodeVersion18.pdf
+#        sha256 68d7ac395bd174ca28b10c2869b72bfe34ae7fefd1ad7edc52612167d2042b50
+# cru    CRU, Grid Code Modification MPID 345 and Compliance and Derogation
+#        Framework Decision Paper, CRU2026145, 46 pages, at
+#        https://cruie-live-96ca64acab2247eca8a850a7e54b-5b34f62.divio-media.com/documents/Grid_Code_Modification_MPID_345Compliance_and_Derogation_Framework_Decision_Paper.pdf
+#        sha256 0d7ab0d97cdd03f30e7842bfe9f6c94da5298dc9df2e0bb01343669a00310f45
+# rec    EirGrid, MPID 345 Recommendation Paper, 190 pages, at
+#        https://www.eirgrid.ie/sites/default/files/publications/MPID345-Demand-Facilities-FRT-Recommendation-Paper-01042026.pdf
+#        sha256 0331556c4e3de761d5ded0608db12498b39e0573afb88809f7620df249f8a9a7
+# guide  EirGrid, Fault Ride Through (FRT) / Active Power Recovery (APR) Study
+#        Assessment Guide for Demand Facilities, March 2026, 18 pages, at
+#        https://www.eirgrid.ie/sites/default/files/publications/FRT-APR-Study-Assessment-Guide-for-Demand-Facilities.pdf
+#        sha256 13b7332c8c18a381f3440cb84d66f3dbff11d57722f0f96bee8b471206f4c089
+#
+# Each line starts with the document it comes from. A "P" line is a run of
+# text from that PDF's text layer, taken with `pdftotext -layout` and with
+# whitespace collapsed. "gc18 P118:" means page 118 of the PDF, which is
+# page 102 as printed in the Grid Code. Only the sentences this package uses
+# are quoted. Read the documents themselves for everything else.
+#
+# An "F" line is read by eye, because what it records has no text behind
+# it: the labels on Figure CC.7.4.3.2 and on the same curve in the other
+# two EirGrid documents, which are drawings, the symbol on the border
+# around CC.7.4.2, which Table 1 tells apart from its neighbour only by a
+# stroke, and the colour EirGrid's guide prints a value in. `--pdf` cannot
+# check those lines.
+#
+# `python validate/check_eirgrid.py --pdf gc18 GridCodeVersion18.pdf` checks
+# every "P" line of one document against a copy of its PDF. Give `--pdf`
+# once for each document you have.
+gc18 P1: EirGrid Grid Code Version 18
+gc18 P1: Issue Date: 27/10/2026
+gc18 P2: Requirements in the Grid Code which are not marked by a symbol and border are applicable to all relevant Users
+gc18 P2: Requirements in the Grid Code which are marked by a symbol and border are applicable to the corresponding Users as per Table 1: Demarcation of Requirements.
+gc18 F2: Table 1: Demarcation of Requirements gives the house symbol with no stroke to DCC Units and the house symbol with a stroke to Non-DCC Units
+gc18 P118: CC.7.4.2 Demand Facilities, Closed Distribution Systems and Distribution Systems shall:
+gc18 F118: the border around CC.7.4.2 to CC.7.4.2.3 carries the house symbol with no stroke, and CC.7.4.3.1 starts below that border
+gc18 P118: CC.7.4.2.1 Remain synchronised to the Transmission System and operate within the frequency ranges and time periods specified in Table CC.7.4.2.1.
+gc18 P118: Table CC.7.4.2.1: Minimum Time Periods for Demand Facilities, Closed Distribution Systems and Distribution Systems to Remain Operational without Disconnecting
+gc18 P118: 47 – 47.5 Hz 20 seconds
+gc18 P118: 47.5 – 48.5 Hz 90 minutes
+gc18 P118: 48.5 – 49 Hz 90 minutes
+gc18 P118: 49 – 51 Hz Unlimited
+gc18 P118: 51 – 51.5 Hz 90 minutes
+gc18 P118: 51.5 – 52 Hz 60 minutes
+gc18 P118: CC.7.4.2.2 Remain synchronised to the Transmission System and operate within the ranges of the Transmission System Voltage at the Connection Point, for an unlimited time period, as specified below:
+gc18 P118: (i) 400 kV system: 360 kV to 420 kV (0.9 p.u. – 1.05 p.u.)
+gc18 P118: (ii) 220 kV system: 198 kV to 245 kV (0.9 p.u. – 1.114 p.u.)
+gc18 P118: (iii) 110 kV system: 99 kV to 123 kV (0.9 p.u. – 1.118 p.u.)
+gc18 P118: CC.7.4.3.1 Demand Facilities shall remain connected to the Transmission System during rate of change of Transmission System Frequency of values up to and including 1Hz per second as measured over a rolling 500 milliseconds period.
+gc18 P119: CC.7.4.3.2 Demand Facilities shall remain connected to the Transmission System during and following any Fault Disturbance on the Power System which results in a Voltage deviation which remains on or above the voltage-against-time profile specified in Figure CC.7.4.3.2 at the Connection Point.
+gc18 P119: Following clearance of the Fault Disturbance, the Demand Facility should return to at least 90% of its prefault Active Power Demand within 500 ms of the Transmission System Voltage recovering to 90% of the nominal Voltage.
+gc18 P119: The post Fault Disturbance ramp up rate for the Demand Facility, shall be coordinated and agreed between the TSO and the Demand Facility owner.
+gc18 P119: Figure CC.7.4.3.2: Voltage-against-time profile at the connection point for fault condition
+gc18 F119: Figure CC.7.4.3.2 labels: 0.15, 0% | 0.15, 50% | 0.45, 50% | 0.45, 90%
+gc18 F119: Figure CC.7.4.3.2 axes: Time (seconds) 0.000 to 2.000, Voltage (U/p.u.) 0% to 100%; the line starts at 0.000, 0% and is drawn flat from each label to the next
+cru P1: Reference: CRU2026145 Date Published: 22/09/2026
+cru P3: This decision paper sets out the CRU’s decision to approve Grid Code Modification MPID 345: Fault Ride Through, Rate of Change of Frequency and Post Fault Active Power Recovery for Demand Facilities (“MPID 345”).
+cru P3: MPID 345 introduces new technical requirements into the Grid Code for all current and future transmission-connected Demand Facilities.
+cru P5: The modification will come into effect five weeks from the date of this Decision.
+cru P12: On 1 April 2026 EirGrid submitted a proposal to amend the Grid Code to introduce new FRT requirements for transmission-connected Demand Facilities (MPID 345).
+rec P1: Title of Recommended Proposal: MPID 345 Fault Ride Through, Rate of Change of Frequency and Post Fault Active Power Recovery for Demand Facilities
+rec P7: the TSOs clarified that “remain connected” means that the customer’s facility must remain electrically connected to the transmission system.
+rec P7: During the voltage dip, demand facilities may switch their demand to backup systems, but they should restore at least 90% of their pre-fault demand within 500 milliseconds after fault clearance and voltage recovery to 90% of nominal voltage.
+rec P7: EirGrid intends to apply the standards in CC.7.4.2.1 (frequency) and CC.7.4.2.2 (voltage) to non-DCC units, and such a proposal will require compliance with Article 4(3) of the EU Demand Connection Code (DCC), which includes: • Conducting a public consultation in accordance with Article 9, and • Carrying out a quantitative cost-benefit analysis (CBA) as per Articles 48 and 49.
+rec F17: the red-line figure of CC.7.4.3.2 carries the labels 0.15, 0% | 0.15, 50% | 0.45, 50% | 0.45, 90%
+rec F21: the green-line figure of CC.7.4.3.2 carries the labels 0.15, 0% | 0.15, 50% | 0.45, 50% | 0.45, 90%
+guide P1: FAULT RIDE THROUGH (FRT) / ACTIVE POWER RECOVERY (APR) STUDY ASSESSMENT GUIDE FOR DEMAND FACILITIES March 2026
+guide F13: Figure 4 FRT Capability Curve for Demand Units (TSO Customer) carries the labels 0.15, 0% | 0.15, 50% | 0.45, 50% | 0.45, 90%
+guide P13: Table 11 - FRT / APR Testing for Demand Facility at Prefault Voltage 0.9 pu (TSO Customer)
+guide P13: A1 3Φ 0.00 150
+guide P13: A2 3Φ 0.50 150
+guide P13: A3 3Φ 0.50 450
+guide P13: A4 3Φ 0.85 450
+guide P13: A5 3Φ 0.89 2000
+guide P13: A10 2Φ‑G 0.89 2000
+guide P13: A15 1Φ‑G 0.89 2000
+guide P13: A20 Φ‑Φ 0.89 2000
+guide P14: Table 12 - FRT / APR Testing for Demand Facility at Prefault Voltage 1.118 pu (TSO Customer)
+guide P14: B5 3Φ 0.89 2000
+guide P14: B10 2Φ-G 0.89 2000
+guide P14: B15 1Φ-G 0.89 2000
+guide P14: B20 Φ-Φ 0.89 2000
+guide P15: Indicate non-compliances in red colour.
+guide P15: The numerical values and non-compliances in red shown in the Tables [13-14] below are for demonstration purposes only without referral to any particular simulation case.
+guide P17: Note that the numerical values given in the table below are for demonstration purposes only without referral to any particular simulation case for demand connections.
+guide P17: Table 16 - Summary of FRT/APR Compliance Assessment at CP
+guide P17: Test ID – B20: 700 ms
+guide F17: in Table 16, against CC.7.4.3.2 recovery time, "700 ms" is printed in red

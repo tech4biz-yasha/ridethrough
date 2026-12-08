@@ -18,10 +18,16 @@ are not covered by those scripts.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 CONTINUOUS = float("inf")
 NOT_REQUIRED = None
+
+# Seconds. A time this close to a corner of a voltage against time curve
+# counts as on that corner. A nanosecond is far below any recorder's sample
+# spacing and far above the rounding error in adding two sample times.
+PROFILE_TIME_TOLERANCE = 1e-9
 
 
 @dataclass(frozen=True)
@@ -209,6 +215,9 @@ class VoltageProfile:
     `points` are (seconds since fault inception, minimum voltage in pu),
     in order. Between points the floor is held at the earlier value until
     `ramped` says otherwise, in which case it is interpolated.
+
+    The floor never falls. Every code carried here draws its curve that
+    way, the grader relies on it, and a profile that breaks it is refused.
     """
 
     name: str
@@ -218,6 +227,16 @@ class VoltageProfile:
     continuous_low: float
     continuous_high: float
     ramped_from: float = float("inf")
+
+    def __post_init__(self) -> None:
+        if not self.points:
+            raise ValueError(f"{self.name} has no points")
+        times = [t for t, _ in self.points]
+        values = [v for _, v in self.points]
+        if any(b <= a for a, b in zip(times, times[1:], strict=False)):
+            raise ValueError(f"{self.name}: point times must strictly increase")
+        if any(b < a for a, b in zip(values, values[1:], strict=False)):
+            raise ValueError(f"{self.name}: the floor must never fall")
 
     def floor_at(self, t: float) -> float:
         """The minimum voltage required at t seconds after fault inception."""
@@ -233,30 +252,64 @@ class VoltageProfile:
             last_t, last_v = point_t, point_v
         return last_v
 
+    def floor_before(self, t: float) -> float:
+        """The floor that binds a voltage held until t seconds after fault
+        inception: its value just before t.
+
+        A held stretch of voltage ends at t without reaching it, and the
+        floor never falls, so the stretch has to sit on or above the floor
+        everywhere before t, not at t itself. A dip that ends exactly where
+        the curve steps up is therefore on the curve, which is how the
+        codes draw it. Times within PROFILE_TIME_TOLERANCE of a corner
+        count as on it, so the binary rounding of a sample time cannot
+        decide a verdict.
+        """
+        return self.floor_at(t - PROFILE_TIME_TOLERANCE)
+
     def is_continuous(self, value: float) -> bool:
         return self.continuous_low <= value <= self.continuous_high
 
     def longest_hold_at(self, depth_pu: float, resolution: float = 1e-3) -> float:
         """How long a flat sag to `depth_pu` may be held and still sit on or
-        above the floor. Found by walking the curve, not assumed."""
-        t = 0.0
-        last = self.points[-1][0]
-        while t <= last:
-            if self.floor_at(t) > depth_pu + 1e-12:
-                return max(0.0, t - resolution)
-            t += resolution
-        return last
+        above the floor: the moment the floor first rises above it.
+
+        Worked out from the points, so a hold that ends exactly where the
+        curve steps up counts in full, as `floor_before` reads it. Where
+        the floor never rises above `depth_pu`, the time of the last point
+        is returned. `resolution` is no longer used, because the walk it
+        set the step of has gone, and is kept so existing callers work.
+        """
+        level = depth_pu + 1e-12
+        for (t0, v0), (t1, v1) in zip(self.points, self.points[1:], strict=False):
+            if v0 > level:
+                return t0
+            if v1 > level:
+                if t0 >= self.ramped_from:
+                    return t0 + (depth_pu - v0) / (v1 - v0) * (t1 - t0)
+                return t1
+        if self.points[0][1] > level:
+            return self.points[0][0]
+        return self.points[-1][0]
 
     def corner_points(self) -> tuple[tuple[float, float], ...]:
-        """Worst cases this profile requires: each stated voltage held for as
-        long as the floor allows it."""
+        """Worst cases this profile requires: each stated voltage below the
+        continuous range, held for as long as the floor allows it. The hold
+        is rounded down to the millisecond, never up, so a corner never
+        asks for more than the curve allows."""
         depths = sorted(
-            {round(v, 4) for _, v in self.points if v < self.continuous_low}
-            | {round(self.floor_at(1.0), 2)},
+            {
+                depth
+                for depth in (
+                    {round(v, 4) for _, v in self.points}
+                    | {round(self.floor_at(1.0), 2)}
+                )
+                if depth < self.continuous_low
+            },
             reverse=True,
         )
         return tuple(
-            (depth, round(self.longest_hold_at(depth), 3)) for depth in depths
+            (depth, math.floor(self.longest_hold_at(depth) * 1000 + 1e-6) / 1000)
+            for depth in depths
         )
 
 

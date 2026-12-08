@@ -8,6 +8,7 @@ python validate/check_tables.py    # every table row, parsed from the source
 python validate/check_scalars.py   # each 2.15 and 2.6.4 constant, against a quoted sentence
 python validate/check_prc029.py    # the PRC-029-2 tables and constants
 python validate/check_cea.py       # the CEA table, curve and constants
+python validate/check_eirgrid.py   # the EirGrid table, ranges, curve and constants
 ```
 
 `src_2_15.txt` and `src_2_6_4.txt` are the two sections of ERCOT Nodal
@@ -44,6 +45,23 @@ the extract. Run with `--pdf` and a copy of that Gazette issue, it also
 checks that every quoted line is found on its stated page. The curve is a
 drawing with no text behind it, so its labels were read by eye and `--pdf`
 cannot check them.
+
+`src_eirgrid.txt` is an extract of four documents: the EirGrid Grid Code,
+Version 18, the CRU's decision paper on MPID 345, EirGrid's MPID 345
+Recommendation Paper and EirGrid's FRT/APR Study Assessment Guide. Each
+line names its document and page, and the header gives where each PDF was
+downloaded and its sha256. `check_eirgrid.py` parses Table CC.7.4.2.1, the
+three continuous voltage ranges of CC.7.4.2.2 and the labels of Figure
+CC.7.4.3.2 out of it, and asserts that `ridethrough/eirgrid.py` holds the
+same rows, ranges and corners. It then asserts each constant against a
+sentence in the extract, and that the three EirGrid codes in
+`ridethrough/codes.py` are built from those values. Run with
+`--pdf gc18 GridCodeVersion18.pdf`, and the same for `cru`, `rec` or
+`guide`, it also checks that every quoted line of that document is found on
+its stated page. The figure is a drawing with no text behind it, the symbol
+that marks CC.7.4.2 as a DCC Unit requirement differs from its neighbour
+only by a stroke, and one value in the guide is marked by its colour, so
+those were read by eye and `--pdf` cannot check them.
 
 The point of keeping these in the repository is that anyone can rerun them.
 A claim that the numbers come from the rule is worth less than a script

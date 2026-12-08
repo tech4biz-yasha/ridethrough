@@ -26,6 +26,11 @@ its Board in October and now with FERC, require ride-through data in each
 site's planning model and a check that the model matches the installed
 equipment.
 
+Ireland does too. Since 27 October 2026, Grid Code Modification MPID 345
+has required every demand facility connected to the transmission system
+to ride through faults, and says it should bring at least 90% of its power
+back within 500 ms of the voltage recovering to 90%.
+
 There is no open, reproducible way to check whether a submitted claim holds
 up. This is that check.
 
@@ -193,6 +198,9 @@ ridethrough sweep --code energinet
 | `ercot` | band table | 1.50 x normal | 90% in 2 s |
 | `ercot-2028` | band table | 1.50 x normal | 90% in 2 s |
 | `energinet` | voltage against time | none, blocking permitted | 80% in 5 s, 90% in 20 s, 95% in 30 s |
+| `eirgrid-110` | voltage against time | none | 90% in 0.5 s |
+| `eirgrid-220` | voltage against time | none | 90% in 0.5 s |
+| `eirgrid-400` | voltage against time | none | 90% in 0.5 s |
 
 The current column is not a detail. ERCOT caps the current a facility may
 draw during a disturbance. Energinet Section 11(2) explicitly permits current
@@ -202,6 +210,15 @@ current has told you nothing about the other.
 `ercot-2028` differs in one place. Section 2.15(3)(c)(ii) moves the floor
 below which a facility may stop drawing power from 0.80 pu to 0.50 pu, for
 facilities qualifying after 1 January 2028.
+
+The three EirGrid codes are Ireland's Grid Code, Version 18, clauses
+CC.7.4.2 and CC.7.4.3, as modified by MPID 345: one code per system
+voltage, because the curve is the same at every voltage and the continuous
+range is not. During the dip a facility may move its demand to backup, so
+nothing requires it to keep drawing power. The recovery after the dip has
+0.5 s where ERCOT's general route has 2 s. The values as printed, who each
+clause binds and the readings behind the grading are in
+[docs/EIRGRID.md](docs/EIRGRID.md).
 
 ## Frequency
 
@@ -215,6 +232,10 @@ Three obligations: the table, the requirement to keep consuming current, and
 the frequency transfer route. The clause saying a facility "should" stay
 within 10% of its pre-disturbance power is reported and not scored, because
 the rule says should rather than shall.
+
+The EirGrid codes carry Table CC.7.4.2.1 of the Irish Grid Code, which the
+Grid Code marks as a requirement on DCC Units. Against them a frequency run
+is checked for the table and for staying connected, and nothing else.
 
 ## Inverter-based generators: PRC-029-2
 
@@ -295,6 +316,7 @@ python validate/check_tables.py
 python validate/check_scalars.py
 python validate/check_prc029.py
 python validate/check_cea.py
+python validate/check_eirgrid.py
 ```
 
 The first parses Table A out of the rule text in `validate/` and asserts
@@ -305,7 +327,11 @@ draft values are absent. The third checks the three PRC-029-2 tables and
 those fifteen values against an extract of that standard. The fourth checks
 the CEA over voltage table, the corners of the voltage dip curve and each
 CEA constant against an extract of the Gazette. That curve is a drawing, so
-the labels on its axes were read by eye. All four run in CI.
+the labels on its axes were read by eye. The fifth checks the Irish
+frequency table, the three continuous voltage ranges, the corners of
+Figure CC.7.4.3.2 and each EirGrid constant against an extract of the Grid
+Code and three other documents. That figure is a drawing too, so its
+labels were read by eye. All five run in CI.
 The two definition thresholds from Nodal Protocols Section 2.1 and the
 Energinet values are not covered by these scripts. `validate/coverage.md`
 lists every clause of the two ERCOT sections and marks it graded or out of
@@ -313,8 +339,8 @@ scope.
 
 ## What is not graded, and why
 
-Seven clauses are declared out of scope with a reason, carried on each code
-object rather than only in a document:
+Seven ERCOT clauses are declared out of scope with a reason, carried on
+each code object rather than only in a document:
 
 ```python
 from ridethrough import ERCOT
@@ -334,6 +360,10 @@ open questions and reported rather than resolved:
 for q in ERCOT.open_questions:
     print(q)
 ```
+
+Each EirGrid code carries its own: four items out of scope, among them the
+rate of change of frequency in CC.7.4.3.1, and four open questions. Both
+lists are in [docs/EIRGRID.md](docs/EIRGRID.md).
 
 ## Verdicts
 
@@ -402,6 +432,19 @@ Energinet Technical Regulation 3.4.3, Revision 1, effective
 | Uclear | 0.35 | trec1 0.15 |
 | Urec1 | 0.35 | trec2 0.55 |
 | Urec2 | 0.90 | trec3 1.5 |
+
+EirGrid Grid Code, Version 18, issue date 27 October 2026, CC.7.4.3.2 as
+modified by MPID 345, which the CRU approved in decision paper CRU2026145.
+Figure CC.7.4.3.2, measured from fault inception:
+
+| from | the voltage must stay on or above |
+| --- | --- |
+| 0 to 0.15 s | 0 pu |
+| 0.15 to 0.45 s | 0.50 pu |
+| after 0.45 s | 0.90 pu |
+
+The frequency table, the continuous ranges and the recovery are in
+[docs/EIRGRID.md](docs/EIRGRID.md).
 
 NERC PRC-029-2 values are transcribed from the standard as adopted by the
 NERC Board of Trustees on 18 August 2026. They are listed with their clauses
@@ -486,6 +529,12 @@ against four sub-clauses of CEA clause B2. It does not grade frequency
 response, it shows reactive power without grading it, and it does not grade
 a station commissioned on or before 8 August 2019.
 
+For a demand facility in Ireland it grades the fault ride-through curve,
+staying connected, the recovery after the dip and the frequency table. It
+does not grade the rate of change of frequency, and it does not run the
+unbalanced faults or the auto-reclosing case EirGrid's study guide asks
+for.
+
 The archetypes are configurations, not sites. Nothing in this repository is a
 measurement of any real facility.
 
@@ -511,6 +560,7 @@ ridethrough/      the package
   cea.py          CEA clause B2 values for wind and inverter plants, data only
   cea_event.py    one recorded event, graded against CEA clause B2
   cea_report.py   that graded event as text, Markdown or one A4 HTML page
+  eirgrid.py      EirGrid Grid Code values for demand facilities, data only
   codes.py        grid codes: envelope plus obligations
   grade.py        the grader
   facility.py     the facility model
@@ -524,10 +574,11 @@ docs/PRC-029-2.md the PRC-029-2 tables, and how they are stored
 docs/RECORDINGS.md how recorder files are read, and the limits of the method
 docs/EVENTS.md    how a recorded event is graded, and the readings in it
 docs/CEA.md       the CEA values, how an event is graded, and the readings
-tests/            899 tests
+docs/EIRGRID.md   the Irish values, who each clause binds, and the readings
+tests/            1059 tests
 results/          one generated scorecard per code
-examples/         a facility description, two runs, two counting cases and
-                  three made-up recorded events
+examples/         a facility description, two runs, two counting cases,
+                  three made-up recorded events and EirGrid's test faults
 action.yml        the GitHub Action
 ```
 

@@ -44,6 +44,25 @@ for 11 seconds, long enough to take in the 10 seconds the curve covers from
 the start of the dip. Nothing in it is a measurement. `docs/CEA.md` says
 how each sub-clause is judged.
 
+## EirGrid's test faults, run through the model
+
+With the package installed:
+
+    python examples/eirgrid_test_faults.py
+
+EirGrid's Fault Ride Through (FRT) / Active Power Recovery (APR) Study
+Assessment Guide for Demand Facilities, March 2026, lists the faults a
+demand facility in Ireland is asked to study. The script takes the five
+three-phase ones from its Table 11, A1 to A5, runs each through every
+archetype and grades the result against the EirGrid code for a 110 kV
+connection. A5 holds 0.89 pu for 2 seconds, which the Grid Code's curve
+does not require a facility to ride through, so it comes out not
+required. This is not the study the guide asks for: the guide sets the
+prefault voltage at 0.9 pu and 1.118 pu and asks for unbalanced faults
+and an auto-reclosing case as well, and the model starts from 1.0 pu with
+a balanced sag. Nothing in it is a measurement. `docs/EIRGRID.md` says how
+each obligation is judged.
+
 ## The two counting cases
 
 With the package installed:

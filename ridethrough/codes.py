@@ -13,12 +13,18 @@ ERCOT presentation given to SPWG in February 2026, which described a draft.
 Nineteen further sets of stakeholder comments followed it and the rule
 changed substantially before approval. A presentation about a rule is not
 the rule.
+
+The EirGrid codes for Ireland are transcribed from the EirGrid Grid Code,
+Version 18, issue date 27 October 2026, clauses CC.7.4.2 and CC.7.4.3, as
+modified by MPID 345. Their values are in `eirgrid.py`, each with its
+clause.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import eirgrid
 from .envelope import (
     ENERGINET_UV_FRT,
     ERCOT_COOLING_EXEMPT_BELOW_PU,
@@ -144,10 +150,24 @@ class GridCode:
     # within this many seconds.
     frequency_transfer_seconds: float | None = None
 
+    # ERCOT 2.6.4(5): the facility shall keep consuming current during a
+    # frequency deviation. A code with no such obligation sets this False,
+    # and `grade_frequency` then does not check it.
+    frequency_keep_consuming: bool = True
+
     notes: str = ""
     open_questions: tuple[str, ...] = field(default_factory=tuple)
     # Clauses deliberately not graded, each with the reason.
     out_of_scope: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+
+    # The clause each check rests on, as (check, clause) pairs, for a code
+    # whose numbering differs from ERCOT's. A check not listed here keeps
+    # the ERCOT clause the grader names by default.
+    clauses: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+
+    def clause(self, check: str, default: str) -> str:
+        """The clause `check` rests on under this code."""
+        return dict(self.clauses).get(check, default)
 
 
 ERCOT_OPEN_QUESTIONS = (
@@ -315,8 +335,126 @@ ENERGINET = GridCode(
     ),
 )
 
+# EirGrid Grid Code, Version 18, CC.7.4.2 and CC.7.4.3, as modified by
+# MPID 345. Every value is in `eirgrid.py`, with its clause.
+
+EIRGRID_OPEN_QUESTIONS = (
+    "EirGrid's Study Assessment Guide lists among its test faults a dip to "
+    "0.89 pu held for 2 seconds: A5, A10, A15 and A20 in Table 11, and B5, "
+    "B10, B15 and B20 in Table 12. Figure CC.7.4.3.2 asks for 0.90 pu from "
+    "0.45 seconds on, so the Grid Code itself does not require that dip to "
+    "be ridden through, and this package grades it as not required.",
+    "CC.7.4.3.2 says the facility \"should\" return to at least 90% of its "
+    "prefault Active Power Demand, not \"shall\". This package scores it, "
+    "because the sample compliance summary in Table 16 of EirGrid's Study "
+    "Assessment Guide treats a 700 ms recovery as a non-compliance. The "
+    "guide says its sample values are for demonstration only.",
+    "Table CC.7.4.2.1 prints each range from one value to the next, so "
+    "neighbouring rows share an end. This package gives a shared end to "
+    "the row nearer 50 Hz, which is the longer time, and treats frequency "
+    "below 47 Hz or above 52 Hz as outside the table.",
+    "Figure CC.7.4.3.2 is drawn as steps. A dip that ends exactly where the "
+    "curve steps up is read as on the curve, so 0 pu for exactly 150 ms and "
+    "0.50 pu for exactly 450 ms must be ridden through. EirGrid's own test "
+    "faults A1 and A3 sit on those two corners.",
+)
+
+EIRGRID_OUT_OF_SCOPE = (
+    (
+        "CC.7.4.3.1",
+        "Remain connected during a rate of change of frequency up to and "
+        "including 1 Hz per second, measured over a rolling 500 "
+        "milliseconds. The facility model has nothing that responds to a "
+        "rate of change of frequency, and a protection relay's own setting "
+        "and window cannot be compared cleanly with a rolling 500 "
+        "millisecond measure, so this is not graded.",
+    ),
+    (
+        "CC.7.4.3.2",
+        "The post Fault Disturbance ramp up rate, which the TSO and the "
+        "Demand Facility owner coordinate and agree. The Grid Code gives no "
+        "value to grade against.",
+    ),
+    (
+        "CC.7.4.2.3",
+        "Coordinating and agreeing controls, protection, triggers and "
+        "settings with the TSO in advance. A process, which a trace cannot "
+        "show.",
+    ),
+    (
+        "CRU2026145",
+        "Reporting a non-compliance and requesting a derogation under the "
+        "Compliance and Derogation Framework the CRU endorsed. A process, "
+        "which a trace cannot show.",
+    ),
+)
+
+# The clause each check rests on under these codes. CC.7.4.2.1 binds DCC
+# Units, which is why its label says so.
+EIRGRID_CLAUSES = (
+    ("envelope", "CC.7.4.3.2, Figure CC.7.4.3.2"),
+    ("stays connected", "CC.7.4.3.2"),
+    ("power recovery", "CC.7.4.3.2"),
+    ("frequency envelope", "CC.7.4.2.1, Table CC.7.4.2.1, DCC Units"),
+    ("frequency stays connected", "CC.7.4.2.1, DCC Units"),
+)
+
+_EIRGRID_COMMON = {
+    "frequency": eirgrid.FREQUENCY,
+    "recovery": (
+        RecoveryPoint(
+            seconds=eirgrid.RECOVERY_SECONDS, fraction=eirgrid.RECOVERY_FRACTION
+        ),
+    ),
+    "recovery_voltage_pu": eirgrid.RECOVERY_VOLTAGE_PU,
+    "current_limit_pu": None,
+    "current_blocking_allowed": False,
+    "keep_consuming_above_pu": None,
+    "transfer": None,
+    "cooling_exempt_below_pu": None,
+    "frequency_keep_consuming": False,
+    "notes": (
+        "CC.7.4.3.2 asks the facility to remain connected, which EirGrid's "
+        "MPID 345 Recommendation Paper explains as remaining electrically "
+        "connected to the transmission system: during the dip, demand may "
+        "switch to backup systems. So no current ceiling applies and "
+        "nothing requires the facility to keep drawing power during the "
+        "dip. It must then return to at least 90% of its prefault Active "
+        "Power Demand within 500 ms of voltage recovering to 0.90 pu. "
+        "CC.7.4.3.1 and CC.7.4.3.2 bind every transmission-connected "
+        "Demand Facility. CC.7.4.2, the frequency table and the continuous "
+        "voltage ranges, is marked in the Grid Code as a DCC Unit "
+        "requirement."
+    ),
+    "open_questions": EIRGRID_OPEN_QUESTIONS,
+    "out_of_scope": EIRGRID_OUT_OF_SCOPE,
+    "clauses": EIRGRID_CLAUSES,
+}
+
+EIRGRID_110 = GridCode(
+    name="EirGrid Grid Code MPID 345, 110 kV",
+    source=eirgrid.SOURCE + ", 110 kV system",
+    voltage=eirgrid.FRT_110,
+    **_EIRGRID_COMMON,
+)
+EIRGRID_220 = GridCode(
+    name="EirGrid Grid Code MPID 345, 220 kV",
+    source=eirgrid.SOURCE + ", 220 kV system",
+    voltage=eirgrid.FRT_220,
+    **_EIRGRID_COMMON,
+)
+EIRGRID_400 = GridCode(
+    name="EirGrid Grid Code MPID 345, 400 kV",
+    source=eirgrid.SOURCE + ", 400 kV system",
+    voltage=eirgrid.FRT_400,
+    **_EIRGRID_COMMON,
+)
+
 CODES = {
     "ercot": ERCOT,
     "ercot-2028": ERCOT_2028,
     "energinet": ENERGINET,
+    "eirgrid-110": EIRGRID_110,
+    "eirgrid-220": EIRGRID_220,
+    "eirgrid-400": EIRGRID_400,
 }

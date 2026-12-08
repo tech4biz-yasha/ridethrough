@@ -25,6 +25,12 @@ Commission of Texas on 9 July 2026 in Project No. 54445.
 Transmission-Connected Demand Facilities, Revision 1, effective
 1 November 2024, Sections 11 and 12.
 
+**EirGrid.** Grid Code, Version 18, issue date 27 October 2026, clauses
+CC.7.4.2 and CC.7.4.3, as modified by MPID 345, which the Commission for
+Regulation of Utilities approved in decision paper CRU2026145 of
+22 September 2026. Who each clause binds, and the three other documents
+used, are in [EIRGRID.md](EIRGRID.md).
+
 Versions 0.1.0 through 0.5.0 of this package were built from an ERCOT
 presentation of NOGRR282 given to the System Protection Working Group on
 24 February 2026. That presentation described a draft. Nineteen further sets
@@ -86,8 +92,28 @@ a minimum ride-through time.
 **Rule statement** (Energinet 11(2), Table 2). A floor against time measured
 from fault inception.
 
+**Rule statement** (EirGrid CC.7.4.3.2, Figure CC.7.4.3.2). A floor
+against time measured from fault inception, drawn as steps: 0 pu to
+0.15 s, 0.50 pu to 0.45 s, and 0.90 pu after that.
+
+**Model statement** (`VoltageProfile.floor_before`). A held stretch of
+voltage is judged against the floor just before it ends, because it stops
+short of its end and the floor never falls. So a dip that ends exactly
+where a curve steps up is on the curve. Times within a nanosecond of a
+corner count as on it, so the binary rounding of a sample time cannot
+decide a verdict. The longest hold at each depth, which the sweep tests,
+is worked out from the curve's points rather than walked in 1 ms steps.
+
 **Model statement** (`excursions`). The trace is split into the separate
 times it leaves the continuous range, and each is measured on its own.
+Against a curve, each time voltage falls below the continuous range is a
+dip measured from its own inception, so the second dip of a reclosing
+train is not judged by how long ago the first began.
+
+**Model statement** (`_one_excursion_by_bands`). Past the lowest band that
+asks for ride-through, and past the highest, the code no longer requires
+it. ERCOT's Table A prints "May ride-through or trip" above 1.20 pu and
+above 63.0 Hz, and EirGrid's Table CC.7.4.2.1 stops at 52 Hz.
 
 **Rule statement** (ERCOT 2.15(7)). A facility may not trip on a count of
 sags it is required to ride through, and the clause says "each such
@@ -171,7 +197,42 @@ active power within 10% of the pre-disturbance level."
 
 ---
 
-## 6. What this package does not grade, and why
+## 6. The EirGrid obligations, CC.7.4.3 and CC.7.4.2
+
+| clause | obligation | graded |
+| --- | --- | --- |
+| CC.7.4.3.2 | stay on or above Figure CC.7.4.3.2 and remain connected | yes |
+| CC.7.4.3.2 | 90% of prefault Active Power Demand within 500 ms of voltage recovering to 90% | yes |
+| CC.7.4.3.2 | post fault ramp up rate, agreed with the TSO | no, no value given |
+| CC.7.4.3.1 | remain connected for RoCoF up to 1 Hz/s over a rolling 500 ms | no, see below |
+| CC.7.4.2.1 | Table CC.7.4.2.1, for DCC Units | yes |
+
+**Rule statement** (CC.7.4.3.2). "the Demand Facility should return to at
+least 90% of its prefault Active Power Demand within 500 ms of the
+Transmission System Voltage recovering to 90% of the nominal Voltage."
+
+**Open question.** The clause says "should". It is scored here, unlike
+ERCOT's "should" in 2.6.4(5), because Table 16 of EirGrid's Study
+Assessment Guide prints a 700 ms recovery in red, the colour the guide
+uses for a non-compliance. The guide says its sample values are for
+demonstration only.
+
+**Model statement.** EirGrid's Recommendation Paper explains "remain
+connected" as remaining electrically connected to the transmission system,
+with demand free to switch to backup during the dip. So no current ceiling
+applies and nothing requires drawing power during the dip.
+
+**Open question.** EirGrid's guide tests a dip to 0.89 pu held for
+2 seconds. The figure asks for 0.90 pu from 0.45 seconds on, so the Grid
+Code does not require that dip to be ridden through, and it is graded
+here as not required.
+
+The values as printed and the rest of the readings are in
+[EIRGRID.md](EIRGRID.md).
+
+---
+
+## 7. What this package does not grade, and why
 
 These are carried on each code object as `out_of_scope`, so the list is in
 the software rather than only in this document.
@@ -201,9 +262,16 @@ outcomes, not settings.
 **2.6.4(3).** The UFLS and Ancillary Service carve-out, which depends on
 obligations held outside the facility.
 
+**EirGrid CC.7.4.3.1.** The rate of change of frequency. The facility model
+has nothing that responds to it, and a relay's own setting and window
+cannot be compared cleanly with a rolling 500 millisecond measure. The
+EirGrid codes also leave out the ramp up rate in CC.7.4.3.2, the
+coordination with the TSO in CC.7.4.2.3 and the derogation process under
+CRU2026145, each with its reason.
+
 ---
 
-## 7. The facility model
+## 8. The facility model
 
 **Model statement** (`ridethrough/facility.py`). The chain is grid, then
 optionally a UPS, then the server power supplies, then the IT load, with
@@ -230,7 +298,7 @@ failed. The model says what inside the building failed.
 
 ---
 
-## 8. What this is not
+## 9. What this is not
 
 This is an averaged model. It carries energy and power at the millisecond
 scale. It does not resolve point-on-wave switching, harmonics, phase

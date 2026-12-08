@@ -7,6 +7,59 @@
 > recorded as they were at the time and several of them are wrong. The
 > approved values are in 0.6.0 and in `validate/`.
 
+## Unreleased
+
+- Ireland: three new codes, `eirgrid-110`, `eirgrid-220` and
+  `eirgrid-400`, from the EirGrid Grid Code, Version 18, issue date
+  27 October 2026, clauses CC.7.4.2 and CC.7.4.3 as modified by MPID 345,
+  which the CRU approved in decision paper CRU2026145 of 22 September
+  2026. Each grades the voltage-against-time curve of Figure CC.7.4.3.2,
+  staying connected, a return to at least 90% of prefault Active Power
+  Demand within 500 ms of voltage recovering to 0.90 pu, and the
+  frequency table, Table CC.7.4.2.1. There is one code per system voltage
+  because the continuous range in CC.7.4.2.2 differs by voltage and the
+  curve does not. The values are in `ridethrough/eirgrid.py`. The rate of
+  change of frequency in CC.7.4.3.1 and three other items are declared
+  out of scope with their reasons, and four readings are carried as open
+  questions. `docs/EIRGRID.md` sets out the values as printed, who each
+  clause binds and the readings.
+- `validate/check_eirgrid.py` asserts the frequency table, the three
+  continuous ranges, the corners of Figure CC.7.4.3.2 and each EirGrid
+  constant against an extract of four documents in
+  `validate/src_eirgrid.txt`, and with `--pdf` checks the extract against a
+  copy of each PDF. It runs in CI. The figure is a drawing, so its labels
+  were read by eye.
+- `examples/eirgrid_test_faults.py` runs the five three-phase test faults
+  of Table 11 of EirGrid's Study Assessment Guide through every archetype
+  and grades them against `eirgrid-110`.
+- Corrected in the voltage-against-time grading, which Energinet uses as
+  well: a dip that ended exactly where the curve steps up was judged by
+  how the binary rounding of its sample times fell, so 0 pu for exactly
+  150 ms could come out not required. A held stretch of voltage is now
+  judged against the floor just before it ends, so such a dip is on the
+  curve. The longest hold at each depth is now worked out from the
+  curve's points rather than walked in 1 ms steps, which moves Energinet's
+  deepest sweep point from 0.149 s to 0.15 s. No Energinet verdict in its
+  scorecard changed, and no ERCOT result changed.
+- Corrected in the voltage-against-time grading: every later dip was
+  measured from the start of the first, so the second dip of a reclosing
+  train, such as two 150 ms dips to 0 pu 600 ms apart, came out not
+  required. Each dip is now measured from its own inception, as a band
+  table's run already was and as `docs/METHOD.md` already said. No
+  scorecard changed.
+- Corrected in the band table grading: a value above the highest band
+  that asks for ride-through was graded as required. ERCOT voltage above
+  1.20 pu and ERCOT frequency above 63.0 Hz, where Table A prints "May
+  ride-through or trip", now come out not required, as values below the
+  lowest band already did. No scorecard changed, because the sweeps only
+  use dips.
+- The grader now takes the clause each check names from the code it
+  grades against, and a code can leave out ERCOT's obligation to keep
+  consuming through a frequency deviation. ERCOT and Energinet runs name
+  the same clauses and make the same checks as before.
+- No ERCOT, Energinet, PRC-029-2 or CEA value changed. The README test
+  count now reads 1059.
+
 ## 0.8.1 (2026-12-08)
 
 One correction to the PRC-029-2 event grading: frequency now frees a

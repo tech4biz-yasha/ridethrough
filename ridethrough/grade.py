@@ -3,7 +3,9 @@
 Inputs are traces. This module does not model a facility. It judges one.
 
 `grade` handles voltage, ERCOT Section 2.15. `grade_frequency` handles
-frequency, Section 2.6.4. They are separate because the rule is.
+frequency, Section 2.6.4. They are separate because the rule is. The same
+two functions grade the other codes in `codes.py`, and each check names the
+clause it rests on under the code it was graded against.
 
 Two readings in here are ours rather than the rule's, and both are carried
 as open questions on each code object rather than buried here. The first is
@@ -149,16 +151,47 @@ class Result:
         return [c for c in self.checks if c.passed is False and not c.counts]
 
 
+def _one_dip_by_profile(
+    dip: Trace, profile: VoltageProfile
+) -> tuple[bool, str]:
+    """One dip against the floor, measured from its own inception, which is
+    its first sample."""
+    inception = dip.times[0]
+    # Samples are held between points, and the floor rises with time, so the
+    # binding moment inside a held segment is its end, not its start. The
+    # segment stops short of its end, so the floor just before the end is
+    # the one it must meet: a dip that ends exactly where the curve steps
+    # up is on the curve.
+    for i in range(len(dip.times) - 1):
+        end = dip.times[i + 1]
+        held = dip.values[i]
+        floor = profile.floor_before(end - inception)
+        if held < floor - 1e-9:
+            return False, (
+                f"voltage {held:.3f} pu at {end - inception:.3f} s after "
+                f"inception is below the {floor:.3f} pu floor, so the "
+                f"facility may disconnect"
+            )
+    return True, ""
+
+
 def _required_by_profile(
     voltage: Trace, profile: VoltageProfile
 ) -> tuple[bool | None, str]:
-    """A voltage against time floor, measured from fault inception."""
-    inception = next(
-        (t for t, v in zip(voltage.times, voltage.values, strict=True)
-         if v < profile.continuous_low),
-        None,
-    )
-    if inception is None:
+    """A voltage against time floor, measured from fault inception.
+
+    Each time voltage falls below the continuous range is a dip of its own,
+    measured from its own inception, as `excursions` splits a band table's
+    run. A reclosing train is several faults, and the second is not judged
+    by how long ago the first began.
+    """
+    dips = excursions(voltage, profile.continuous_low, float("inf"))
+    if not dips:
+        if any(v < profile.continuous_low for v in voltage.values):
+            return None, (
+                "voltage leaves the continuous operating range only at the "
+                "last sample, so this run tests nothing"
+            )
         if voltage.maximum() <= profile.continuous_high:
             return None, (
                 "voltage never leaves the continuous operating range, so this "
@@ -166,22 +199,18 @@ def _required_by_profile(
             )
         return None, "overvoltage only, which this profile does not cover"
 
-    # Samples are held between points, and the floor rises with time, so the
-    # binding moment inside a held segment is its end, not its start.
-    for i in range(len(voltage.times) - 1):
-        end = voltage.times[i + 1]
-        if end <= inception:
-            continue
-        held = voltage.values[i]
-        floor = profile.floor_at(end - inception)
-        if held < floor - 1e-9:
-            return False, (
-                f"voltage {held:.3f} pu at {end - inception:.3f} s after "
-                f"inception is below the {floor:.3f} pu floor, so the "
-                f"facility may disconnect"
-            )
+    for index, dip in enumerate(dips, start=1):
+        on_curve, reason = _one_dip_by_profile(dip, profile)
+        if not on_curve:
+            where = f"dip {index} of {len(dips)}: " if len(dips) > 1 else ""
+            return False, where + reason
+    if len(dips) == 1:
+        return True, (
+            f"disturbance stays on or above the floor throughout "
+            f"(deepest {voltage.minimum():.3f} pu)"
+        )
     return True, (
-        f"disturbance stays on or above the floor throughout "
+        f"{len(dips)} separate dips, each on or above the floor "
         f"(deepest {voltage.minimum():.3f} pu)"
     )
 
@@ -243,6 +272,18 @@ def _one_excursion_by_bands(
     if band is not None and band.minimum_time is None:
         return None, (
             f"deepest value {deepest:.3f} {envelope.unit} is outside any "
+            f"required band"
+        )
+
+    # The same at the top: past the highest band that asks for ride-through,
+    # the code no longer requires it.
+    highest = voltage.maximum()
+    band = (
+        envelope.band_for(highest) if highest > envelope.continuous_high else None
+    )
+    if band is not None and band.minimum_time is None:
+        return None, (
+            f"highest value {highest:.3f} {envelope.unit} is outside any "
             f"required band"
         )
 
@@ -343,12 +384,16 @@ def grade(
     result = Result(verdict=ERROR, required=required, code=code.name)
 
     if required is None:
-        result.checks.append(Check("envelope", None, reason, clause="Table A"))
+        result.checks.append(
+            Check("envelope", None, reason,
+                  clause=code.clause("envelope", "Table A"))
+        )
         result.verdict = ERROR if "tests nothing" in reason else NOT_REQUIRED
         return result
 
     result.checks.append(
-        Check("envelope", required or None, reason, clause="Table A")
+        Check("envelope", required or None, reason,
+              clause=code.clause("envelope", "Table A"))
     )
     if not required:
         result.verdict = NOT_REQUIRED
@@ -366,7 +411,7 @@ def grade(
             "stays connected",
             stayed,
             "connected throughout" if stayed else "disconnected during the event",
-            clause="2.15(3)",
+            clause=code.clause("stays connected", "2.15(3)"),
         )
     )
 
@@ -397,7 +442,7 @@ def grade(
                 f"peak {worst:.3f} against a ceiling of {ceiling:.3f} "
                 f"({code.current_limit_pu:.2f} x normal)",
                 margin=ceiling - worst,
-                clause="2.15(3)(d)",
+                clause=code.clause("current ceiling", "2.15(3)(d)"),
             )
         )
 
@@ -424,7 +469,7 @@ def grade(
                 f"open questions",
                 margin=code.overcurrent_max_seconds - over,
                 counts=False,
-                clause="2.15(3)(d)",
+                clause=code.clause("overcurrent duration", "2.15(3)(d)"),
             )
         )
 
@@ -448,7 +493,8 @@ def grade(
                     f"overvoltage lasted {above:.3f} s, under the "
                     f"{code.overvoltage_hold_seconds:.1f} s threshold, so "
                     f"pre-disturbance power must be held",
-                    clause="2.15(3)(a)",
+                    clause=code.clause("holds power through overvoltage",
+                                       "2.15(3)(a)"),
                 )
             )
 
@@ -468,7 +514,8 @@ def grade(
                 f"{code.cooling_exempt_below_pu:.2f} pu, and cooling tripped, "
                 f"so {pre_disturbance_cooling_power:,.0f} of cooling load is "
                 f"subtracted from pre-disturbance consumption",
-                clause="2.15(3) and 2.15(3)(c)",
+                clause=code.clause("cooling exemption",
+                                   "2.15(3) and 2.15(3)(c)"),
             )
         )
 
@@ -501,7 +548,7 @@ def grade(
                     None,
                     f"voltage never sits between {floor:.2f} and "
                     f"{code.recovery_voltage_pu:.2f} pu",
-                    clause="2.15(3)(b) and (c)",
+                    clause=code.clause("keeps consuming", "2.15(3)(b) and (c)"),
                 )
             )
         elif relieved:
@@ -511,7 +558,8 @@ def grade(
                     None,
                     "relieved: the facility declares a load-transfer scheme "
                     "and this code invokes it as relief",
-                    clause="2.15(3)(c)(ii)",
+                    clause=code.clause("keeps consuming, relieved",
+                                       "2.15(3)(c)(ii)"),
                 )
             )
         else:
@@ -530,7 +578,7 @@ def grade(
                     if not starved
                     else f"stops drawing power at {starved[0]:.3f} s while "
                     f"voltage is above {floor:.2f} pu",
-                    clause="2.15(3)(b) and (c)",
+                    clause=code.clause("keeps consuming", "2.15(3)(b) and (c)"),
                 )
             )
 
@@ -562,7 +610,8 @@ def grade(
                         False,
                         f"never returns to {point.fraction:.0%} of "
                         f"pre-disturbance power",
-                        clause="2.15(3)(b) and (c)",
+                        clause=code.clause("power recovery",
+                                           "2.15(3)(b) and (c)"),
                     )
                 )
                 continue
@@ -574,7 +623,7 @@ def grade(
                     f"back to {point.fraction:.0%} in {took:.3f} s against "
                     f"{point.seconds:.1f} s allowed",
                     margin=point.seconds - took,
-                    clause="2.15(3)(b) and (c)",
+                    clause=code.clause("power recovery", "2.15(3)(b) and (c)"),
                 )
             )
 
@@ -641,7 +690,7 @@ def grade(
                     detail,
                     margin=(target - took) if took != float("inf") else None,
                     counts=tp.relieves_keep_consuming,
-                    clause="2.15(3)(e)",
+                    clause=code.clause("transfer route", "2.15(3)(e)"),
                 )
             )
 
@@ -664,7 +713,7 @@ def grade(
                     f"the rule requires surviving at least {code.min_sags}"
                     + ("" if worst_count >= code.min_sags else ", so this run "
                        "does not reach the threshold"),
-                    clause="2.15(7)",
+                    clause=code.clause("survives repeated sags", "2.15(7)"),
                 )
             )
 
@@ -722,6 +771,10 @@ def grade_frequency(
     pre-disturbance active power; and 2.6.4(6), the frequency transfer
     route. The word "should" in (5) is why that check is reported and not
     scored: the rule does not make it mandatory.
+
+    For another code, only the obligations that code carries are checked:
+    its table, staying connected, and keeping on consuming only where
+    `frequency_keep_consuming` is set.
     """
     if isinstance(code, str):
         code = CODES[code]
@@ -741,7 +794,8 @@ def grade_frequency(
     required, reason = ride_through_required(frequency, envelope)
     result.required = required
     result.checks.append(
-        Check("frequency envelope", required or None, reason, clause="2.6.4(3)")
+        Check("frequency envelope", required or None, reason,
+              clause=code.clause("frequency envelope", "2.6.4(3)"))
     )
     if required is None:
         result.verdict = ERROR if "tests nothing" in reason else NOT_REQUIRED
@@ -756,7 +810,7 @@ def grade_frequency(
             "stays connected",
             stayed,
             "connected throughout" if stayed else "disconnected during the event",
-            clause="2.6.4(3)",
+            clause=code.clause("frequency stays connected", "2.6.4(3)"),
         )
     )
 
@@ -767,19 +821,23 @@ def grade_frequency(
     ]
 
     # 2.6.4(5): shall keep consuming current, and should stay within 10%.
-    drawing = all(
-        active_power.at(t) > 1e-9 * max(1.0, pre_disturbance_power) for t in outside
-    )
-    result.checks.append(
-        Check(
-            "keeps consuming",
-            drawing,
-            "draws power throughout the deviation"
-            if drawing
-            else "stops drawing power during a deviation requiring ride-through",
-            clause="2.6.4(5)",
+    # Checked only for a code that carries that obligation.
+    if code.frequency_keep_consuming:
+        drawing = all(
+            active_power.at(t) > 1e-9 * max(1.0, pre_disturbance_power)
+            for t in outside
         )
-    )
+        result.checks.append(
+            Check(
+                "keeps consuming",
+                drawing,
+                "draws power throughout the deviation"
+                if drawing
+                else "stops drawing power during a deviation requiring "
+                "ride-through",
+                clause=code.clause("frequency keeps consuming", "2.6.4(5)"),
+            )
+        )
 
     if code.frequency_power_band is not None and outside:
         band = code.frequency_power_band
@@ -796,7 +854,7 @@ def grade_frequency(
                 f"is reported and not scored",
                 margin=worst - (1.0 - band),
                 counts=False,
-                clause="2.6.4(5)",
+                clause=code.clause("holds power within band", "2.6.4(5)"),
             )
         )
 
@@ -811,7 +869,7 @@ def grade_frequency(
                     "frequency transfer route",
                     None,
                     "frequency never returns to the continuous range",
-                    clause="2.6.4(6)",
+                    clause=code.clause("frequency transfer route", "2.6.4(6)"),
                 )
             )
         else:
@@ -829,7 +887,7 @@ def grade_frequency(
                     + (f"{took:.3f} s" if back_at else "never")
                     + f" against {limit:.1f} s allowed",
                     margin=(limit - took) if back_at else None,
-                    clause="2.6.4(6)",
+                    clause=code.clause("frequency transfer route", "2.6.4(6)"),
                 )
             )
 

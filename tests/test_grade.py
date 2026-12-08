@@ -180,3 +180,31 @@ def test_flat_run_grades_as_error():
     r = grade(flat, constant(1.0), constant(100.0), constant(1.0),
               pre_disturbance_power=100.0, max_normal_current=1.0)
     assert r.verdict == ERROR
+
+
+# --- above the highest band that asks for ride-through ------------------
+
+def test_voltage_above_the_top_band_is_not_required():
+    """Above 1.20 pu Table A says a facility may ride through or trip."""
+    swell = Trace([0.0, 1.0, 1.5, 5.0], [1.0, 1.25, 1.0, 1.0])
+    required, reason = ride_through_required(swell, ERCOT_VOLTAGE)
+    assert required is None
+    assert reason == "highest value 1.250 pu is outside any required band"
+    edge = Trace([0.0, 1.0, 1.5, 5.0], [1.0, 1.20, 1.0, 1.0])
+    assert ride_through_required(edge, ERCOT_VOLTAGE)[0] is True
+
+
+def test_a_swell_past_the_top_band_grades_as_not_required():
+    swell = Trace([0.0, 1.0, 1.5, 5.0], [1.0, 1.25, 1.0, 1.0])
+    flat = Trace([0.0, 5.0], [1.0, 1.0])
+    power = Trace([0.0, 5.0], [100.0, 100.0])
+    r = grade(swell, flat, power, flat, 100.0, 1.0)
+    assert r.verdict == NOT_REQUIRED
+
+
+def test_frequency_above_the_top_band_is_not_required():
+    """Above 63.0 Hz Table A says a facility may ride through or trip."""
+    high = Trace([0.0, 1.0, 2.0, 5.0], [60.0, 63.5, 60.0, 60.0])
+    assert ride_through_required(high, ERCOT_FREQUENCY)[0] is None
+    edge = Trace([0.0, 1.0, 2.0, 5.0], [60.0, 63.0, 60.0, 60.0])
+    assert ride_through_required(edge, ERCOT_FREQUENCY)[0] is True
